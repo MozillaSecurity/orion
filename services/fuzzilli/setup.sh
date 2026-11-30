@@ -63,11 +63,7 @@ if ! is-arm64; then
 fi
 retry apt-get install -y -qq --no-install-recommends "${packages[@]}"
 
-# Install swift
-retry-curl "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz" | tar xz
-mv swiftly /home/ubuntu/
-chmod 755 /home/ubuntu/swiftly
-su - ubuntu -c "/home/ubuntu/swiftly init --quiet-shell-followup -y"
+./swift.sh
 echo ". /home/ubuntu/.local/share/swiftly/env.sh" >>/home/ubuntu/.bashrc
 
 #### Base System Configuration
@@ -118,3 +114,4 @@ chown -R ubuntu:ubuntu /home/ubuntu /srv/repos
 
 # Cleanup
 "${0%/*}/cleanup.sh"
+./swift.sh test

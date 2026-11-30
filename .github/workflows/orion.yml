@@ -434,6 +434,22 @@ jobs:
       runner: ubuntu-24.04
       revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_swift_sh:
+    name: 'recipe_test: swift.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_swift_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: swift.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_taskcluster_sh:
     name: 'recipe_test: taskcluster.sh'
     needs:
@@ -737,6 +753,7 @@ jobs:
     - recipe_test_llvm_sh
     - recipe_test_llvm_symbolizer_sh
     - recipe_test_sentry_sh
+    - recipe_test_swift_sh
     - recipe_test_taskcluster_sh
     - recipe_test_taskgraph_m_c_latest_sh
     if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
@@ -758,10 +775,11 @@ jobs:
       'recipe_test_llvm_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result == 'success'
       || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
       && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
-      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
-      && (needs.recipe_test_taskgraph_m_c_latest_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_taskgraph_m_c_latest_sh'))
+      'recipe_test_sentry_sh')) && (needs.recipe_test_swift_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_swift_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh')) && (needs.recipe_test_taskgraph_m_c_latest_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskgraph_m_c_latest_sh'))
     uses: ./.github/workflows/build-service.yml
     with:
       operation: build
@@ -786,6 +804,7 @@ jobs:
     - recipe_test_llvm_sh
     - recipe_test_llvm_symbolizer_sh
     - recipe_test_sentry_sh
+    - recipe_test_swift_sh
     - recipe_test_taskcluster_sh
     - recipe_test_taskgraph_m_c_latest_sh
     if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
@@ -807,10 +826,11 @@ jobs:
       'recipe_test_llvm_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result == 'success'
       || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
       && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
-      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
-      && (needs.recipe_test_taskgraph_m_c_latest_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_taskgraph_m_c_latest_sh'))
+      'recipe_test_sentry_sh')) && (needs.recipe_test_swift_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_swift_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh')) && (needs.recipe_test_taskgraph_m_c_latest_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskgraph_m_c_latest_sh'))
     uses: ./.github/workflows/build-service.yml
     with:
       operation: build
@@ -1474,6 +1494,7 @@ jobs:
     - recipe_test_radamsa_sh
     - recipe_test_rr_sh
     - recipe_test_sentry_sh
+    - recipe_test_swift_sh
     - recipe_test_taskcluster_sh
     - recipe_test_taskgraph_m_c_latest_sh
     - recipe_test_uv_sh
