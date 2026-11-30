@@ -26,6 +26,7 @@ COPY \
     recipes/linux/llvm-cov.sh \
     recipes/linux/llvm-symbolizer.sh \
     recipes/linux/sentry.sh \
+    recipes/linux/swift.sh \
     recipes/linux/taskcluster.sh \
     recipes/linux/taskgraph-m-c-latest.sh \
     services/fuzzilli/setup.sh \
