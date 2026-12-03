@@ -216,10 +216,12 @@ else
     --corpus-out ./corpus.out \
     "${DAEMON_ARGS[@]}"
   for st in ./corpus.out/*/fuzzer_stats; do
+    [[ -f $st ]] || continue
     idx="$(basename "$(dirname "$st")")"
     cp "$st" "/logs/fuzzer_stats$idx.txt"
   done
   for cr in ./corpus.out/*/crashes; do
+    [[ -d $cr ]] || continue
     idx="$(basename "$(dirname "$cr")")"
     find "$cr" -type f -name "*.norepro" | while read -r fn; do
       mkdir -p "/corpus/$idx/crashes"
