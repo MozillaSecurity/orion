@@ -265,6 +265,20 @@ def test_pull_request_and_push_use_their_expected_diff_ranges(tmp_path: Path) ->
     assert "services/base/Dockerfile" in push["changed_paths"]
     assert "services/weak/Dockerfile" in push["changed_paths"]
 
+    git(repo, "checkout", "--detach", base_revision)
+    git(repo, "merge", "--no-ff", revision)
+    merge_revision = git(repo, "rev-parse", "HEAD")
+    merged_pr = build_plan(
+        repo,
+        revision=merge_revision,
+        event="pull_request",
+        branch="1/merge",
+        base_revision=base_revision,
+    )
+
+    assert merged_pr["revision"] == merge_revision
+    assert merged_pr["changed_paths"] == ["services/weak/Dockerfile"]
+
 
 def test_requested_revision_must_match_checked_out_head(tmp_path: Path) -> None:
     """Planning rejects a revision that differs from the checked-out HEAD."""

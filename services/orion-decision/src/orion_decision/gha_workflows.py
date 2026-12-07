@@ -25,7 +25,8 @@ from .orion import (
 )
 
 WORKFLOW = Path(".github/workflows/orion.yml")
-HEAD_SHA = "${{ github.event.pull_request.head.sha || github.sha }}"
+# On pull_request, github.sha is the test merge commit.
+WORKFLOW_SHA = "${{ github.sha }}"
 CHECKOUT = "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09"  # v5.1.0
 SETUP_PYTHON = "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1"  # v6.3.0
 UPLOAD_ARTIFACT = (  # v5.0.0
@@ -105,7 +106,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                 "name": name,
                 "arch": arch or "",
                 "runner": runner,
-                "revision": HEAD_SHA,
+                "revision": WORKFLOW_SHA,
                 "plan_json": "${{ needs.plan.outputs.plan_json }}",
             },
         }
@@ -199,7 +200,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                     "uses": "./.github/workflows/test-service.yml",
                     "with": {
                         "name": service.name,
-                        "revision": HEAD_SHA,
+                        "revision": WORKFLOW_SHA,
                         "plan_json": "${{ needs.plan.outputs.plan_json }}",
                         "tests_json": json.dumps(
                             native_tests[service.name], separators=(",", ":")
@@ -280,7 +281,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
         "steps": [
             {
                 "uses": CHECKOUT,
-                "with": {"ref": HEAD_SHA, "persist-credentials": False},
+                "with": {"ref": WORKFLOW_SHA, "persist-credentials": False},
             },
             {"uses": SETUP_PYTHON, "with": {"python-version": "3.13"}},
             {"run": "python -m pip install -e services/orion-decision"},
@@ -358,7 +359,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                     "operation": "index",
                     "service": service.name,
                     "arch": arch,
-                    "revision": HEAD_SHA,
+                    "revision": WORKFLOW_SHA,
                     "plan_json": "${{ needs.plan.outputs.plan_json }}",
                     "task_group": (
                         "${{ needs.publication-bootstrap.outputs.task_group }}"
@@ -388,7 +389,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                     "operation": "docker",
                     "service": service.name,
                     "arch": "",
-                    "revision": HEAD_SHA,
+                    "revision": WORKFLOW_SHA,
                     "plan_json": "${{ needs.plan.outputs.plan_json }}",
                     "task_group": "",
                     "job_results": "${{ toJSON(needs) }}",
@@ -439,7 +440,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                 "operation": "receipt",
                 "service": service.name,
                 "arch": "",
-                "revision": HEAD_SHA,
+                "revision": WORKFLOW_SHA,
                 "plan_json": "${{ needs.plan.outputs.plan_json }}",
                 "task_group": ("${{ needs.publication-bootstrap.outputs.task_group }}"),
                 "job_results": "${{ toJSON(needs) }}",
@@ -468,7 +469,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
         "steps": [
             {
                 "uses": CHECKOUT,
-                "with": {"ref": HEAD_SHA, "persist-credentials": False},
+                "with": {"ref": WORKFLOW_SHA, "persist-credentials": False},
             },
             {"uses": SETUP_PYTHON, "with": {"python-version": "3.13"}},
             {"run": "python -m pip install -e services/orion-decision"},
@@ -544,7 +545,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
             {
                 "uses": CHECKOUT,
                 "with": {
-                    "ref": HEAD_SHA,
+                    "ref": WORKFLOW_SHA,
                     "fetch-depth": 0,
                     "persist-credentials": False,
                 },
@@ -580,7 +581,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
         "steps": [
             {
                 "uses": CHECKOUT,
-                "with": {"ref": HEAD_SHA, "persist-credentials": False},
+                "with": {"ref": WORKFLOW_SHA, "persist-credentials": False},
             },
             {"uses": SETUP_PYTHON, "with": {"python-version": "3.13"}},
             {"run": "python -m pip install -e services/orion-decision"},
@@ -711,7 +712,7 @@ def render_workflow(services: Services) -> str:
                     {
                         "uses": CHECKOUT,
                         "with": {
-                            "ref": HEAD_SHA,
+                            "ref": WORKFLOW_SHA,
                             "fetch-depth": 0,
                             "persist-credentials": False,
                         },
@@ -727,7 +728,7 @@ def render_workflow(services: Services) -> str:
                         "id": "plan",
                         "env": {
                             "ORION_FORCE_SERVICES": "${{ inputs.force_services }}",
-                            "ORION_REVISION": HEAD_SHA,
+                            "ORION_REVISION": WORKFLOW_SHA,
                             "ORION_EVENT": "${{ github.event_name }}",
                             "ORION_BRANCH": "${{ github.ref_name }}",
                             "ORION_BASE_REVISION": (
