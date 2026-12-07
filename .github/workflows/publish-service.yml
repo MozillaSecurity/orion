@@ -1,0 +1,214 @@
+name: Publish Orion service
+
+on:
+  workflow_call:
+    inputs:
+      operation:
+        type: string
+        required: true
+      service:
+        type: string
+        required: true
+      arch:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
+      plan_json:
+        type: string
+        required: true
+      task_group:
+        type: string
+        required: true
+      job_results:
+        type: string
+        required: true
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN:
+        required: false
+    outputs:
+      receipt_status:
+        value: ${{ jobs.publish.outputs.receipt_status }}
+      task_id:
+        value: ${{ jobs.publish.outputs.task_id }}
+permissions:
+  actions: read
+  contents: read
+jobs:
+  publish:
+    if: inputs.operation != 'docker'
+    runs-on: ubuntu-24.04
+    environment: fxci
+    outputs:
+      receipt_status: ${{ steps.receipt.outputs.receipt_status }}
+      task_id: ${{ steps.completed.outputs.task_id }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e services/orion-decision
+      - name: Write plan
+        env:
+          ORION_PLAN_JSON: ${{ inputs.plan_json }}
+        run: printf '%s' "$ORION_PLAN_JSON" > "$RUNNER_TEMP/plan.json"
+      - name: Schedule archive import
+        id: index
+        if: inputs.operation == 'index'
+        env:
+          TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN }}
+          TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
+          TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ORION_JOB_RESULTS: ${{ inputs.job_results }}
+          ORION_TASK_GROUP: ${{ inputs.task_group }}
+          ORION_SERVICE: ${{ inputs.service }}
+          ORION_ARCH: ${{ inputs.arch }}
+        run: |
+          python -m orion_decision.gha_publish manifest \
+            --plan-file "$RUNNER_TEMP/plan.json" \
+            --service "$ORION_SERVICE" --arch "$ORION_ARCH" \
+            --artifact-only --output "$RUNNER_TEMP/manifest.json"
+          python -m orion_decision.gha_publish schedule \
+            --manifest-file "$RUNNER_TEMP/manifest.json" \
+            --task-group "$ORION_TASK_GROUP"
+      - name: Create publication receipt
+        id: receipt
+        if: inputs.operation == 'receipt'
+        env:
+          TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN }}
+          TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
+          TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ORION_TASK_GROUP: ${{ inputs.task_group }}
+          ORION_SERVICE: ${{ inputs.service }}
+          ORION_JOB_RESULTS: ${{ inputs.job_results }}
+        run: >-
+          python -m orion_decision.gha_publish receipt
+          --plan-file "$RUNNER_TEMP/plan.json"
+          --service "$ORION_SERVICE"
+          --task-group "$ORION_TASK_GROUP"
+      - name: Await Taskcluster publication artifact
+        id: completed
+        if: steps.index.outputs.task_id != '' || steps.receipt.outputs.task_id != ''
+        env:
+          TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN }}
+          TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
+          TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+          ORION_TASK_ID: ${{ steps.index.outputs.task_id || steps.receipt.outputs.task_id }}
+        run: |
+          python -m orion_decision.gha_publish wait-task --task-id "$ORION_TASK_ID" --timeout 16200
+          printf 'task_id=%s\n' "$ORION_TASK_ID" >> "$GITHUB_OUTPUT"
+  promote-fxci:
+    needs: publish
+    if: needs.publish.outputs.task_id != ''
+    concurrency:
+      group: orion-fxci-${{ inputs.operation }}-${{ inputs.service }}-${{ inputs.arch }}
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: fxci
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e services/orion-decision
+      - name: Promote Taskcluster publication indexes
+        env:
+          TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN }}
+          TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
+          TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+          ORION_TASK_ID: ${{ needs.publish.outputs.task_id }}
+        run: python -m orion_decision.gha_publish promote-index --task-id "$ORION_TASK_ID"
+  stage-docker:
+    if: inputs.operation == 'docker'
+    runs-on: ubuntu-24.04
+    environment: dockerhub
+    outputs:
+      digests: ${{ steps.stage.outputs.digests }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e services/orion-decision
+      - name: Install staging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes zstd skopeo
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          printf '%s' "$DOCKERHUB_TOKEN" | skopeo login --username "$DOCKERHUB_USERNAME" \
+            --password-stdin --authfile "$RUNNER_TEMP/dockerhub-auth.json" docker.io
+      - name: Push Docker staging images
+        id: stage
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ORION_JOB_RESULTS: ${{ inputs.job_results }}
+          ORION_PLAN_JSON: ${{ inputs.plan_json }}
+          ORION_SERVICE: ${{ inputs.service }}
+        run: |
+          printf '%s' "$ORION_PLAN_JSON" > "$RUNNER_TEMP/plan.json"
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/dockerhub-auth.json"
+          python -m orion_decision.gha_run stage \
+            --plan-file "$RUNNER_TEMP/plan.json" --service "$ORION_SERVICE"
+  promote-docker:
+    needs: stage-docker
+    if: inputs.operation == 'docker'
+    concurrency:
+      group: orion-docker-latest-${{ inputs.service }}-${{ github.ref }}
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dockerhub
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e services/orion-decision
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Promote Docker latest image
+        id: promote
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ORION_PLAN_JSON: ${{ inputs.plan_json }}
+          ORION_SERVICE: ${{ inputs.service }}
+          ORION_STAGED_DIGESTS: ${{ needs.stage-docker.outputs.digests }}
+        run: |
+          printf '%s' "$ORION_PLAN_JSON" > "$RUNNER_TEMP/plan.json"
+          python -m orion_decision.gha_run promote \
+            --plan-file "$RUNNER_TEMP/plan.json" --service "$ORION_SERVICE"
+      - name: Record published image digests
+        if: success() || steps.promote.outcome == 'failure'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: orion-published-image-digests-${{ inputs.service }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/published-images.json
+          if-no-files-found: error
+          retention-days: 90

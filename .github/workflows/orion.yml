@@ -1,0 +1,3379 @@
+# GENERATED FILE — DO NOT EDIT.
+# Regenerate with: python -m orion_decision.gha_workflows
+# Sources: tracked service.yaml files, Dockerfiles, service inputs, and recipes.
+name: Orion
+'on':
+  pull_request:
+    types:
+    - opened
+    - synchronize
+    - reopened
+  push:
+    branches:
+    - main
+  schedule:
+  - cron: 0 5 * * 1
+  workflow_dispatch:
+    inputs:
+      force_services:
+        description: Comma-separated service names to rebuild
+        required: false
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  plan:
+    name: Plan Orion graph
+    runs-on: ubuntu-latest
+    outputs:
+      selected_jobs: ${{ steps.plan.outputs.selected_jobs }}
+      selected_docker_jobs: ${{ steps.plan.outputs.selected_docker_jobs }}
+      publish: ${{ steps.plan.outputs.publish }}
+      plan_json: ${{ steps.plan.outputs.plan_json }}
+    steps:
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      with:
+        python-version: '3.13'
+    - run: python -m pip install -e services/orion-decision
+    - id: plan
+      env:
+        ORION_FORCE_SERVICES: ${{ inputs.force_services }}
+        ORION_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        ORION_EVENT: ${{ github.event_name }}
+        ORION_BRANCH: ${{ github.ref_name }}
+        ORION_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
+        ORION_TASKCLUSTER_ROOT_URL: ${{ vars.ORION_TASKCLUSTER_ROOT_URL }}
+      run: 'plan=$(python -m orion_decision.gha_plan --repo . --revision "$ORION_REVISION"
+        --event "$ORION_EVENT" --branch "$ORION_BRANCH" --base-revision "$ORION_BASE_REVISION"
+        --baseline-from-taskcluster --force-services "$ORION_FORCE_SERVICES")
+
+        echo "plan_json=$plan" >> "$GITHUB_OUTPUT"
+
+        selected=$(python -c "import json,sys; print(json.dumps(json.load(sys.stdin)[''selected_jobs''],
+        separators=('','', '':'')))" <<< "$plan")
+
+        echo "selected_jobs=$selected" >> "$GITHUB_OUTPUT"
+
+        docker_selected=$(python -c "import json,sys; print(json.dumps(json.load(sys.stdin)[''selected_docker_jobs'']))"
+        <<< "$plan")
+
+        echo "selected_docker_jobs=$docker_selected" >> "$GITHUB_OUTPUT"
+
+        publish=$(python -c "import json,sys; print(str(json.load(sys.stdin)[''publish'']).lower())"
+        <<< "$plan")
+
+        echo "publish=$publish" >> "$GITHUB_OUTPUT"'
+  recipe_test_cleanup_sh:
+    name: 'recipe_test: cleanup.sh'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_cleanup_sh')
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: cleanup.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_common_sh:
+    name: 'recipe_test: common.sh'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: common.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_dbgsyms_sh:
+    name: 'recipe_test: dbgsyms.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_dbgsyms_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: dbgsyms.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_fluentbit_sh:
+    name: 'recipe_test: fluentbit.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fluentbit_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: fluentbit.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_fuzzfetch_sh:
+    name: 'recipe_test: fuzzfetch.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzfetch_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: fuzzfetch.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_fuzzing_tc_sh:
+    name: 'recipe_test: fuzzing tc.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzing_tc_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: fuzzing_tc.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_fuzzmanager_sh:
+    name: 'recipe_test: fuzzmanager.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzmanager_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: fuzzmanager.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_gcov_9_sh:
+    name: 'recipe_test: gcov-9.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_gcov_9_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: gcov-9.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_grcov_sh:
+    name: 'recipe_test: grcov.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_grcov_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+      && (needs.recipe_test_taskgraph_m_c_latest_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskgraph_m_c_latest_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: grcov.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_gsutil_sh:
+    name: 'recipe_test: gsutil.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_gsutil_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: gsutil.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_htop_sh:
+    name: 'recipe_test: htop.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_htop_sh') && (needs.recipe_test_common_sh.result == 'success' ||
+      !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: htop.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_js32_deps_sh:
+    name: 'recipe_test: js32 deps.sh'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fuzzfetch_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fuzzfetch_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzfetch_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: js32_deps.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_llvm_cov_sh:
+    name: 'recipe_test: llvm-cov.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    - recipe_test_llvm_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_cov_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+      && (needs.recipe_test_llvm_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: llvm-cov.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_llvm_symbolizer_sh:
+    name: 'recipe_test: llvm-symbolizer.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_symbolizer_sh') && (needs.recipe_test_common_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+      && (needs.recipe_test_taskgraph_m_c_latest_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskgraph_m_c_latest_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: llvm-symbolizer.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_llvm_sh:
+    name: 'recipe_test: llvm.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_sh') && (needs.recipe_test_common_sh.result == 'success' ||
+      !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: llvm.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_nodejs_sh:
+    name: 'recipe_test: nodejs.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_nodejs_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: nodejs.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_pernosco_submit_sh:
+    name: 'recipe_test: pernosco submit.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_pernosco_submit_sh') && (needs.recipe_test_common_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: pernosco_submit.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_poetry_sh:
+    name: 'recipe_test: poetry.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_poetry_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: poetry.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_prefpicker_sh:
+    name: 'recipe_test: prefpicker.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_prefpicker_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: prefpicker.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_radamsa_sh:
+    name: 'recipe_test: radamsa.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_radamsa_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: radamsa.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_rr_sh:
+    name: 'recipe_test: rr.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    - recipe_test_llvm_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_rr_sh') && (needs.recipe_test_common_sh.result == 'success' ||
+      !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+      && (needs.recipe_test_llvm_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: rr.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_sentry_sh:
+    name: 'recipe_test: sentry.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_sentry_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: sentry.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_taskcluster_sh:
+    name: 'recipe_test: taskcluster.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: taskcluster.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_taskgraph_m_c_latest_sh:
+    name: 'recipe_test: taskgraph-m-c-latest.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskgraph_m_c_latest_sh') && (needs.recipe_test_common_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: taskgraph-m-c-latest.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_uv_sh:
+    name: 'recipe_test: uv.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_uv_sh') && (needs.recipe_test_common_sh.result == 'success' ||
+      !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: uv.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  recipe_test_worker_sh:
+    name: 'recipe_test: worker.sh'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_worker_sh') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: recipe-test
+      name: worker.sh
+      arch: ''
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_afl_amd64:
+    name: 'build: afl'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_grcov_sh
+    - recipe_test_gsutil_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_nodejs_sh
+    - recipe_test_prefpicker_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    - recipe_test_worker_sh
+    - service_test_nyx_ipc_manager
+    - service_test_symbol_filter
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_afl_amd64') && (needs.recipe_test_cleanup_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_cleanup_sh')) && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+      && (needs.recipe_test_fluentbit_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fluentbit_sh')) && (needs.recipe_test_fuzzfetch_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzfetch_sh'))
+      && (needs.recipe_test_fuzzing_tc_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzing_tc_sh')) && (needs.recipe_test_fuzzmanager_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzmanager_sh'))
+      && (needs.recipe_test_grcov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_grcov_sh')) && (needs.recipe_test_gsutil_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_gsutil_sh'))
+      && (needs.recipe_test_js32_deps_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh')) && (needs.recipe_test_llvm_cov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_cov_sh'))
+      && (needs.recipe_test_llvm_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
+      && (needs.recipe_test_nodejs_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_nodejs_sh')) && (needs.recipe_test_prefpicker_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_prefpicker_sh'))
+      && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+      && (needs.recipe_test_taskgraph_m_c_latest_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskgraph_m_c_latest_sh')) && (needs.recipe_test_worker_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_worker_sh'))
+      && (needs.service_test_nyx_ipc_manager.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'service_test_nyx_ipc_manager')) && (needs.service_test_symbol_filter.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'service_test_symbol_filter'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: afl
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_bugmon_amd64:
+    name: 'build: bugmon'
+    needs:
+    - plan
+    - build_grizzly_amd64
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_pernosco_submit_sh
+    - recipe_test_uv_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_bugmon_amd64') && (needs.build_grizzly_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_amd64')) && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_js32_deps_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_js32_deps_sh'))
+      && (needs.recipe_test_pernosco_submit_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_pernosco_submit_sh')) && (needs.recipe_test_uv_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_uv_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: bugmon
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_bugmon_win_amd64:
+    name: 'build: bugmon-win'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_bugmon_win_amd64')
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: bugmon-win
+      arch: amd64
+      runner: windows-2025
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_covdiff_amd64:
+    name: 'build: covdiff'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_poetry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_worker_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_covdiff_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fuzzmanager_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzmanager_sh'))
+      && (needs.recipe_test_poetry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_poetry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+      && (needs.recipe_test_worker_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_worker_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: covdiff
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_coverage_revision_amd64:
+    name: 'build: coverage-revision'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_coverage_revision_amd64') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: coverage-revision
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_domino_web_tests_amd64:
+    name: 'build: domino-web-tests'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_worker_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_domino_web_tests_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+      && (needs.recipe_test_worker_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_worker_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: domino-web-tests
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_funfuzz_amd64:
+    name: 'build: funfuzz'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_grcov_sh
+    - recipe_test_gsutil_sh
+    - recipe_test_htop_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_funfuzz_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fluentbit_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fluentbit_sh'))
+      && (needs.recipe_test_fuzzfetch_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
+      && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_grcov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_grcov_sh'))
+      && (needs.recipe_test_gsutil_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_gsutil_sh')) && (needs.recipe_test_htop_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_htop_sh'))
+      && (needs.recipe_test_js32_deps_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh')) && (needs.recipe_test_llvm_cov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_cov_sh'))
+      && (needs.recipe_test_llvm_symbolizer_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_symbolizer_sh')) && (needs.recipe_test_sentry_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_sentry_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: funfuzz
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_fuzzilli_amd64:
+    name: 'build: fuzzilli'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_grcov_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_fuzzilli_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fluentbit_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fluentbit_sh'))
+      && (needs.recipe_test_fuzzfetch_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
+      && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_grcov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_grcov_sh'))
+      && (needs.recipe_test_js32_deps_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh')) && (needs.recipe_test_llvm_cov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_cov_sh'))
+      && (needs.recipe_test_llvm_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
+      && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+      && (needs.recipe_test_taskgraph_m_c_latest_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskgraph_m_c_latest_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: fuzzilli
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_fuzzilli_arm64:
+    name: 'build: fuzzilli'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_grcov_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_fuzzilli_arm64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fluentbit_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fluentbit_sh'))
+      && (needs.recipe_test_fuzzfetch_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
+      && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_grcov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_grcov_sh'))
+      && (needs.recipe_test_js32_deps_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh')) && (needs.recipe_test_llvm_cov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_cov_sh'))
+      && (needs.recipe_test_llvm_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
+      && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+      && (needs.recipe_test_taskgraph_m_c_latest_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskgraph_m_c_latest_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: fuzzilli
+      arch: arm64
+      runner: ubuntu-24.04-arm
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  service_test_fuzzing_decision:
+    name: 'service test: fuzzing-decision'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'service_test_fuzzing_decision')
+    uses: ./.github/workflows/test-service.yml
+    with:
+      name: fuzzing-decision
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      tests_json: '[{"name":"python 3.10 unittests","python":"3.10","test_index":0},{"name":"python
+        3.11 unittests","python":"3.11","test_index":1},{"name":"python 3.12 unittests","python":"3.12","test_index":2},{"name":"python
+        3.13 unittests","python":"3.13","test_index":3}]'
+  build_fuzzing_decision_amd64:
+    name: 'build: fuzzing-decision'
+    needs:
+    - plan
+    - service_test_fuzzing_decision
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_fuzzing_decision_amd64') && (needs.service_test_fuzzing_decision.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'service_test_fuzzing_decision'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: fuzzing-decision
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_grizzly_amd64:
+    name: 'build: grizzly'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_dbgsyms_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_grcov_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_nodejs_sh
+    - recipe_test_radamsa_sh
+    - recipe_test_rr_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    - recipe_test_worker_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_dbgsyms_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_dbgsyms_sh'))
+      && (needs.recipe_test_fluentbit_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fluentbit_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
+      && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_grcov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_grcov_sh'))
+      && (needs.recipe_test_llvm_cov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_cov_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
+      && (needs.recipe_test_nodejs_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_nodejs_sh')) && (needs.recipe_test_radamsa_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_radamsa_sh'))
+      && (needs.recipe_test_rr_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_rr_sh')) && (needs.recipe_test_sentry_sh.result == 'success' ||
+      !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_sentry_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh')) && (needs.recipe_test_taskgraph_m_c_latest_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskgraph_m_c_latest_sh'))
+      && (needs.recipe_test_worker_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_worker_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: grizzly
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_grizzly_android_amd64:
+    name: 'build: grizzly-android'
+    needs:
+    - plan
+    - build_grizzly_amd64
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_android_amd64') && (needs.build_grizzly_amd64.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_amd64'))
+      && (needs.recipe_test_cleanup_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_cleanup_sh')) && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: grizzly-android
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_grizzly_reduce_monitor_amd64:
+    name: 'build: grizzly-reduce-monitor'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_reduce_monitor_amd64')
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: grizzly-reduce-monitor
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_grizzly_win_amd64:
+    name: 'build: grizzly-win'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_win_amd64')
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: grizzly-win
+      arch: amd64
+      runner: windows-2025
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_js_tests_distiller_amd64:
+    name: 'build: js-tests-distiller'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_taskcluster_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_js_tests_distiller_amd64') && (needs.recipe_test_cleanup_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fuzzfetch_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzfetch_sh'))
+      && (needs.recipe_test_js32_deps_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh')) && (needs.recipe_test_taskcluster_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: js-tests-distiller
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_langfuzz_amd64:
+    name: 'build: langfuzz'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_gcov_9_sh
+    - recipe_test_grcov_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_langfuzz_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fluentbit_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fluentbit_sh'))
+      && (needs.recipe_test_fuzzfetch_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
+      && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_gcov_9_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_gcov_9_sh'))
+      && (needs.recipe_test_grcov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_grcov_sh')) && (needs.recipe_test_js32_deps_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_js32_deps_sh'))
+      && (needs.recipe_test_llvm_cov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_cov_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
+      && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: langfuzz
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_langfuzz_arm64:
+    name: 'build: langfuzz'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_gcov_9_sh
+    - recipe_test_grcov_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_langfuzz_arm64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fluentbit_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fluentbit_sh'))
+      && (needs.recipe_test_fuzzfetch_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
+      && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_gcov_9_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_gcov_9_sh'))
+      && (needs.recipe_test_grcov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_grcov_sh')) && (needs.recipe_test_js32_deps_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_js32_deps_sh'))
+      && (needs.recipe_test_llvm_cov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_cov_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
+      && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: langfuzz
+      arch: arm64
+      runner: ubuntu-24.04-arm
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_libfuzzer_amd64:
+    name: 'build: libfuzzer'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_grcov_sh
+    - recipe_test_gsutil_sh
+    - recipe_test_htop_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_nodejs_sh
+    - recipe_test_prefpicker_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_worker_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_libfuzzer_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fluentbit_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fluentbit_sh'))
+      && (needs.recipe_test_fuzzfetch_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
+      && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_grcov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_grcov_sh'))
+      && (needs.recipe_test_gsutil_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_gsutil_sh')) && (needs.recipe_test_htop_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_htop_sh'))
+      && (needs.recipe_test_js32_deps_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh')) && (needs.recipe_test_llvm_cov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_cov_sh'))
+      && (needs.recipe_test_llvm_symbolizer_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_symbolizer_sh')) && (needs.recipe_test_nodejs_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_nodejs_sh'))
+      && (needs.recipe_test_prefpicker_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_prefpicker_sh')) && (needs.recipe_test_sentry_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_sentry_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh')) && (needs.recipe_test_worker_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_worker_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: libfuzzer
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_neqo_coverage_amd64:
+    name: 'build: neqo-coverage'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_grcov_sh
+    - recipe_test_gsutil_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    - recipe_test_worker_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_neqo_coverage_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fluentbit_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fluentbit_sh'))
+      && (needs.recipe_test_fuzzing_tc_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzing_tc_sh')) && (needs.recipe_test_fuzzmanager_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzmanager_sh'))
+      && (needs.recipe_test_grcov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_grcov_sh')) && (needs.recipe_test_gsutil_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_gsutil_sh'))
+      && (needs.recipe_test_llvm_cov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_cov_sh')) && (needs.recipe_test_sentry_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_sentry_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh')) && (needs.recipe_test_taskgraph_m_c_latest_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskgraph_m_c_latest_sh'))
+      && (needs.recipe_test_worker_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_worker_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: neqo-coverage
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_nss_corpus_update_amd64:
+    name: 'build: nss-corpus-update'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_gsutil_sh
+    - recipe_test_taskcluster_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nss_corpus_update_amd64') && (needs.recipe_test_cleanup_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_gsutil_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_gsutil_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: nss-corpus-update
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_nss_coverage_amd64:
+    name: 'build: nss-coverage'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_grcov_sh
+    - recipe_test_gsutil_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    - recipe_test_worker_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nss_coverage_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_fluentbit_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fluentbit_sh'))
+      && (needs.recipe_test_fuzzing_tc_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzing_tc_sh')) && (needs.recipe_test_fuzzmanager_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzmanager_sh'))
+      && (needs.recipe_test_grcov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_grcov_sh')) && (needs.recipe_test_gsutil_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_gsutil_sh'))
+      && (needs.recipe_test_llvm_cov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_cov_sh')) && (needs.recipe_test_sentry_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_sentry_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh')) && (needs.recipe_test_taskgraph_m_c_latest_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskgraph_m_c_latest_sh'))
+      && (needs.recipe_test_worker_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_worker_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: nss-coverage
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_nyx_amd64:
+    name: 'build: nyx'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_nodejs_sh
+    - recipe_test_prefpicker_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    - recipe_test_worker_sh
+    - service_test_nyx_ipc_manager
+    - service_test_symbol_filter
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nyx_amd64') && (needs.recipe_test_cleanup_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_cleanup_sh')) && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+      && (needs.recipe_test_fluentbit_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fluentbit_sh')) && (needs.recipe_test_fuzzfetch_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzfetch_sh'))
+      && (needs.recipe_test_fuzzing_tc_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzing_tc_sh')) && (needs.recipe_test_fuzzmanager_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzmanager_sh'))
+      && (needs.recipe_test_nodejs_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_nodejs_sh')) && (needs.recipe_test_prefpicker_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_prefpicker_sh'))
+      && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+      && (needs.recipe_test_taskgraph_m_c_latest_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskgraph_m_c_latest_sh')) && (needs.recipe_test_worker_sh.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_worker_sh'))
+      && (needs.service_test_nyx_ipc_manager.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'service_test_nyx_ipc_manager')) && (needs.service_test_symbol_filter.result
+      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'service_test_symbol_filter'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: nyx
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  service_test_nyx_ipc_manager:
+    name: 'service test: nyx ipc manager'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'service_test_nyx_ipc_manager')
+    uses: ./.github/workflows/test-service.yml
+    with:
+      name: nyx_ipc_manager
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      tests_json: '[{"name":"lint","python":"3.10","test_index":0}]'
+  service_test_orion:
+    name: 'service test: orion'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'service_test_orion')
+    uses: ./.github/workflows/test-service.yml
+    with:
+      name: orion
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      tests_json: '[{"name":"lint","python":"3.10","test_index":0}]'
+  service_test_orion_decision:
+    name: 'service test: orion-decision'
+    needs:
+    - plan
+    - recipe_test_common_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'service_test_orion_decision') && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+    uses: ./.github/workflows/test-service.yml
+    with:
+      name: orion-decision
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      tests_json: '[{"name":"python 3.10 unittests","python":"3.10","test_index":0},{"name":"python
+        3.11 unittests","python":"3.11","test_index":1},{"name":"python 3.12 unittests","python":"3.12","test_index":2},{"name":"python
+        3.13 unittests","python":"3.13","test_index":3}]'
+  build_prefmonitor_amd64:
+    name: 'build: prefmonitor'
+    needs:
+    - plan
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_poetry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_worker_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_prefmonitor_amd64') && (needs.recipe_test_cleanup_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_cleanup_sh'))
+      && (needs.recipe_test_common_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_common_sh')) && (needs.recipe_test_poetry_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_poetry_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh')) && (needs.recipe_test_worker_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_worker_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: prefmonitor
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_site_scout_amd64:
+    name: 'build: site-scout'
+    needs:
+    - plan
+    - build_grizzly_amd64
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_worker_sh
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_site_scout_amd64') && (needs.build_grizzly_amd64.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_amd64'))
+      && (needs.recipe_test_cleanup_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_cleanup_sh')) && (needs.recipe_test_common_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_common_sh'))
+      && (needs.recipe_test_fuzzfetch_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_worker_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_worker_sh'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: site-scout
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_site_scout_android_amd64:
+    name: 'build: site-scout-android'
+    needs:
+    - plan
+    - build_site_scout_amd64
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_site_scout_android_amd64') && (needs.build_site_scout_amd64.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_site_scout_amd64'))
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: site-scout-android
+      arch: amd64
+      runner: ubuntu-24.04
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  build_site_scout_win_amd64:
+    name: 'build: site-scout-win'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_site_scout_win_amd64')
+    uses: ./.github/workflows/build-service.yml
+    with:
+      operation: build
+      name: site-scout-win
+      arch: amd64
+      runner: windows-2025
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+  service_test_symbol_filter:
+    name: 'service test: symbol-filter'
+    needs:
+    - plan
+    if: always() && !cancelled() && contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'service_test_symbol_filter')
+    uses: ./.github/workflows/test-service.yml
+    with:
+      name: symbol-filter
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      tests_json: '[{"name":"python 3.10 unittests","python":"3.10","test_index":0},{"name":"python
+        3.11 unittests","python":"3.11","test_index":1},{"name":"python 3.12 unittests","python":"3.12","test_index":2},{"name":"python
+        3.13 unittests","python":"3.13","test_index":3},{"name":"lint","python":"3.10","test_index":4}]'
+  graph-result:
+    name: Orion graph result
+    needs:
+    - plan
+    - build_afl_amd64
+    - build_bugmon_amd64
+    - build_bugmon_win_amd64
+    - build_covdiff_amd64
+    - build_coverage_revision_amd64
+    - build_domino_web_tests_amd64
+    - build_funfuzz_amd64
+    - build_fuzzilli_amd64
+    - build_fuzzilli_arm64
+    - build_fuzzing_decision_amd64
+    - build_grizzly_amd64
+    - build_grizzly_android_amd64
+    - build_grizzly_reduce_monitor_amd64
+    - build_grizzly_win_amd64
+    - build_js_tests_distiller_amd64
+    - build_langfuzz_amd64
+    - build_langfuzz_arm64
+    - build_libfuzzer_amd64
+    - build_neqo_coverage_amd64
+    - build_nss_corpus_update_amd64
+    - build_nss_coverage_amd64
+    - build_nyx_amd64
+    - build_prefmonitor_amd64
+    - build_site_scout_amd64
+    - build_site_scout_android_amd64
+    - build_site_scout_win_amd64
+    - recipe_test_cleanup_sh
+    - recipe_test_common_sh
+    - recipe_test_dbgsyms_sh
+    - recipe_test_fluentbit_sh
+    - recipe_test_fuzzfetch_sh
+    - recipe_test_fuzzing_tc_sh
+    - recipe_test_fuzzmanager_sh
+    - recipe_test_gcov_9_sh
+    - recipe_test_grcov_sh
+    - recipe_test_gsutil_sh
+    - recipe_test_htop_sh
+    - recipe_test_js32_deps_sh
+    - recipe_test_llvm_cov_sh
+    - recipe_test_llvm_sh
+    - recipe_test_llvm_symbolizer_sh
+    - recipe_test_nodejs_sh
+    - recipe_test_pernosco_submit_sh
+    - recipe_test_poetry_sh
+    - recipe_test_prefpicker_sh
+    - recipe_test_radamsa_sh
+    - recipe_test_rr_sh
+    - recipe_test_sentry_sh
+    - recipe_test_taskcluster_sh
+    - recipe_test_taskgraph_m_c_latest_sh
+    - recipe_test_uv_sh
+    - recipe_test_worker_sh
+    - service_test_fuzzing_decision
+    - service_test_nyx_ipc_manager
+    - service_test_orion
+    - service_test_orion_decision
+    - service_test_symbol_filter
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check selected jobs
+      run: "python - <<'PY'\nimport json, os, sys\nselected = json.loads(os.environ['ORION_SELECTED_JOBS'])\n\
+        needs = json.loads(os.environ['ORION_JOB_RESULTS'])\nresults = {\n    name:\
+        \ item['result'] for name, item in needs.items()\n}\nfailed = [\n    job for\
+        \ job in selected if results.get(job) != 'success'\n]\nif failed:\n    print('Selected\
+        \ jobs did not succeed:', ', '.join(failed))\n    sys.exit(1)\nPY"
+      env:
+        ORION_SELECTED_JOBS: ${{ needs.plan.outputs.selected_jobs }}
+        ORION_JOB_RESULTS: ${{ toJSON(needs) }}
+  publication-bootstrap:
+    name: Bootstrap Taskcluster publication group
+    needs:
+    - plan
+    if: always() && !cancelled() && fromJSON(needs.plan.outputs.plan_json).publish
+    runs-on: ubuntu-24.04
+    environment: fxci
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      task_group: ${{ steps.bootstrap.outputs.task_group }}
+    steps:
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      with:
+        python-version: '3.13'
+    - run: python -m pip install -e services/orion-decision
+    - id: bootstrap
+      env:
+        TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+          }}
+        TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
+        TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+        GITHUB_TOKEN: ${{ github.token }}
+        ORION_PLAN_JSON: ${{ needs.plan.outputs.plan_json }}
+      run: 'printf ''%s'' "$ORION_PLAN_JSON" > "$RUNNER_TEMP/plan.json"
+
+        group=$(python -m orion_decision.gha_publish bootstrap --plan-file "$RUNNER_TEMP/plan.json"
+        --output "$RUNNER_TEMP/group.json")
+
+        echo "task_group=$group" >> "$GITHUB_OUTPUT"'
+    - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      if: always()
+      with:
+        name: orion-publication-group-${{ github.run_id }}-${{ github.run_attempt
+          }}
+        path: ${{ runner.temp }}/group.json
+        if-no-files-found: ignore
+        retention-days: 7
+  index_afl_amd64:
+    name: Schedule afl amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_afl_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_afl_amd64')
+      && needs.build_afl_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: afl
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_afl:
+    name: Publish afl Docker latest
+    needs:
+    - plan
+    - build_afl_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_afl_amd64') && needs.build_afl_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: afl
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_afl:
+    name: Create afl Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_afl_amd64
+    - publish_docker_afl
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_afl_amd64'))
+      && (needs.index_afl_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_afl_amd64')) && (needs.publish_docker_afl.result == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_afl_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: afl
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_bugmon_amd64:
+    name: Schedule bugmon amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_bugmon_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_bugmon_amd64')
+      && needs.build_bugmon_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: bugmon
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_bugmon:
+    name: Publish bugmon Docker latest
+    needs:
+    - plan
+    - build_bugmon_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_bugmon_amd64') && needs.build_bugmon_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: bugmon
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_bugmon:
+    name: Create bugmon Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_bugmon_amd64
+    - publish_docker_bugmon
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_bugmon_amd64'))
+      && (needs.index_bugmon_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_bugmon_amd64')) && (needs.publish_docker_bugmon.result == 'success' ||
+      (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs), 'build_bugmon_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: bugmon
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_bugmon_win_amd64:
+    name: Schedule bugmon-win amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_bugmon_win_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_bugmon_win_amd64')
+      && needs.build_bugmon_win_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: bugmon-win
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  receipt_bugmon_win:
+    name: Create bugmon-win Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_bugmon_win_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_bugmon_win_amd64'))
+      && (needs.index_bugmon_win_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_bugmon_win_amd64'))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: bugmon-win
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_covdiff_amd64:
+    name: Schedule covdiff amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_covdiff_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_covdiff_amd64')
+      && needs.build_covdiff_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: covdiff
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_covdiff:
+    name: Publish covdiff Docker latest
+    needs:
+    - plan
+    - build_covdiff_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_covdiff_amd64') && needs.build_covdiff_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: covdiff
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_covdiff:
+    name: Create covdiff Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_covdiff_amd64
+    - publish_docker_covdiff
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_covdiff_amd64'))
+      && (needs.index_covdiff_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_covdiff_amd64')) && (needs.publish_docker_covdiff.result == 'success'
+      || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs), 'build_covdiff_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: covdiff
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_coverage_revision_amd64:
+    name: Schedule coverage-revision amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_coverage_revision_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_coverage_revision_amd64')
+      && needs.build_coverage_revision_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: coverage-revision
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_coverage_revision:
+    name: Publish coverage-revision Docker latest
+    needs:
+    - plan
+    - build_coverage_revision_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_coverage_revision_amd64') && needs.build_coverage_revision_amd64.result
+      == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: coverage-revision
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_coverage_revision:
+    name: Create coverage-revision Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_coverage_revision_amd64
+    - publish_docker_coverage_revision
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_coverage_revision_amd64'))
+      && (needs.index_coverage_revision_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_coverage_revision_amd64')) && (needs.publish_docker_coverage_revision.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_coverage_revision_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: coverage-revision
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_domino_web_tests_amd64:
+    name: Schedule domino-web-tests amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_domino_web_tests_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_domino_web_tests_amd64')
+      && needs.build_domino_web_tests_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: domino-web-tests
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_domino_web_tests:
+    name: Publish domino-web-tests Docker latest
+    needs:
+    - plan
+    - build_domino_web_tests_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_domino_web_tests_amd64') && needs.build_domino_web_tests_amd64.result
+      == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: domino-web-tests
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_domino_web_tests:
+    name: Create domino-web-tests Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_domino_web_tests_amd64
+    - publish_docker_domino_web_tests
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_domino_web_tests_amd64'))
+      && (needs.index_domino_web_tests_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_domino_web_tests_amd64')) && (needs.publish_docker_domino_web_tests.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_domino_web_tests_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: domino-web-tests
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_funfuzz_amd64:
+    name: Schedule funfuzz amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_funfuzz_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_funfuzz_amd64')
+      && needs.build_funfuzz_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: funfuzz
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_funfuzz:
+    name: Publish funfuzz Docker latest
+    needs:
+    - plan
+    - build_funfuzz_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_funfuzz_amd64') && needs.build_funfuzz_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: funfuzz
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_funfuzz:
+    name: Create funfuzz Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_funfuzz_amd64
+    - publish_docker_funfuzz
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_funfuzz_amd64'))
+      && (needs.index_funfuzz_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_funfuzz_amd64')) && (needs.publish_docker_funfuzz.result == 'success'
+      || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs), 'build_funfuzz_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: funfuzz
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_fuzzilli_amd64:
+    name: Schedule fuzzilli amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_fuzzilli_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_fuzzilli_amd64')
+      && needs.build_fuzzilli_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: fuzzilli
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_fuzzilli_arm64:
+    name: Schedule fuzzilli arm64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_fuzzilli_arm64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_fuzzilli_arm64')
+      && needs.build_fuzzilli_arm64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: fuzzilli
+      arch: arm64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_fuzzilli:
+    name: Publish fuzzilli Docker latest
+    needs:
+    - plan
+    - build_fuzzilli_amd64
+    - build_fuzzilli_arm64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_fuzzilli_amd64') && needs.build_fuzzilli_amd64.result == 'success') &&
+      (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_fuzzilli_arm64')
+      && needs.build_fuzzilli_arm64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: fuzzilli
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_fuzzilli:
+    name: Create fuzzilli Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_fuzzilli_amd64
+    - index_fuzzilli_arm64
+    - publish_docker_fuzzilli
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_fuzzilli_amd64')
+      || contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_fuzzilli_arm64'))
+      && (needs.index_fuzzilli_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_fuzzilli_amd64')) && (needs.index_fuzzilli_arm64.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_fuzzilli_arm64'))
+      && (needs.publish_docker_fuzzilli.result == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_fuzzilli_amd64') && !contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_fuzzilli_arm64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: fuzzilli
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_fuzzing_decision_amd64:
+    name: Schedule fuzzing-decision amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_fuzzing_decision_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_fuzzing_decision_amd64')
+      && needs.build_fuzzing_decision_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: fuzzing-decision
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_fuzzing_decision:
+    name: Publish fuzzing-decision Docker latest
+    needs:
+    - plan
+    - build_fuzzing_decision_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_fuzzing_decision_amd64') && needs.build_fuzzing_decision_amd64.result
+      == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: fuzzing-decision
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_fuzzing_decision:
+    name: Create fuzzing-decision Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_fuzzing_decision_amd64
+    - publish_docker_fuzzing_decision
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_fuzzing_decision_amd64'))
+      && (needs.index_fuzzing_decision_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_fuzzing_decision_amd64')) && (needs.publish_docker_fuzzing_decision.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_fuzzing_decision_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: fuzzing-decision
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_grizzly_amd64:
+    name: Schedule grizzly amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_grizzly_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_amd64')
+      && needs.build_grizzly_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: grizzly
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_grizzly:
+    name: Publish grizzly Docker latest
+    needs:
+    - plan
+    - build_grizzly_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_amd64') && needs.build_grizzly_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: grizzly
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_grizzly:
+    name: Create grizzly Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_grizzly_amd64
+    - publish_docker_grizzly
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_amd64'))
+      && (needs.index_grizzly_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_amd64')) && (needs.publish_docker_grizzly.result == 'success'
+      || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs), 'build_grizzly_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: grizzly
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_grizzly_android_amd64:
+    name: Schedule grizzly-android amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_grizzly_android_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_android_amd64')
+      && needs.build_grizzly_android_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: grizzly-android
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_grizzly_android:
+    name: Publish grizzly-android Docker latest
+    needs:
+    - plan
+    - build_grizzly_android_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_android_amd64') && needs.build_grizzly_android_amd64.result ==
+      'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: grizzly-android
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_grizzly_android:
+    name: Create grizzly-android Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_grizzly_android_amd64
+    - publish_docker_grizzly_android
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_android_amd64'))
+      && (needs.index_grizzly_android_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_android_amd64')) && (needs.publish_docker_grizzly_android.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_grizzly_android_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: grizzly-android
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_grizzly_reduce_monitor_amd64:
+    name: Schedule grizzly-reduce-monitor amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_grizzly_reduce_monitor_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_reduce_monitor_amd64')
+      && needs.build_grizzly_reduce_monitor_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: grizzly-reduce-monitor
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_grizzly_reduce_monitor:
+    name: Publish grizzly-reduce-monitor Docker latest
+    needs:
+    - plan
+    - build_grizzly_reduce_monitor_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_reduce_monitor_amd64') && needs.build_grizzly_reduce_monitor_amd64.result
+      == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: grizzly-reduce-monitor
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_grizzly_reduce_monitor:
+    name: Create grizzly-reduce-monitor Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_grizzly_reduce_monitor_amd64
+    - publish_docker_grizzly_reduce_monitor
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_reduce_monitor_amd64'))
+      && (needs.index_grizzly_reduce_monitor_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_reduce_monitor_amd64')) && (needs.publish_docker_grizzly_reduce_monitor.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_grizzly_reduce_monitor_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: grizzly-reduce-monitor
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_grizzly_win_amd64:
+    name: Schedule grizzly-win amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_grizzly_win_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_win_amd64')
+      && needs.build_grizzly_win_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: grizzly-win
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  receipt_grizzly_win:
+    name: Create grizzly-win Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_grizzly_win_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_grizzly_win_amd64'))
+      && (needs.index_grizzly_win_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_grizzly_win_amd64'))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: grizzly-win
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_js_tests_distiller_amd64:
+    name: Schedule js-tests-distiller amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_js_tests_distiller_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_js_tests_distiller_amd64')
+      && needs.build_js_tests_distiller_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: js-tests-distiller
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_js_tests_distiller:
+    name: Publish js-tests-distiller Docker latest
+    needs:
+    - plan
+    - build_js_tests_distiller_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_js_tests_distiller_amd64') && needs.build_js_tests_distiller_amd64.result
+      == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: js-tests-distiller
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_js_tests_distiller:
+    name: Create js-tests-distiller Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_js_tests_distiller_amd64
+    - publish_docker_js_tests_distiller
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_js_tests_distiller_amd64'))
+      && (needs.index_js_tests_distiller_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_js_tests_distiller_amd64')) && (needs.publish_docker_js_tests_distiller.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_js_tests_distiller_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: js-tests-distiller
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_langfuzz_amd64:
+    name: Schedule langfuzz amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_langfuzz_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_langfuzz_amd64')
+      && needs.build_langfuzz_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: langfuzz
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_langfuzz_arm64:
+    name: Schedule langfuzz arm64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_langfuzz_arm64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_langfuzz_arm64')
+      && needs.build_langfuzz_arm64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: langfuzz
+      arch: arm64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_langfuzz:
+    name: Publish langfuzz Docker latest
+    needs:
+    - plan
+    - build_langfuzz_amd64
+    - build_langfuzz_arm64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_langfuzz_amd64') && needs.build_langfuzz_amd64.result == 'success') &&
+      (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_langfuzz_arm64')
+      && needs.build_langfuzz_arm64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: langfuzz
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_langfuzz:
+    name: Create langfuzz Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_langfuzz_amd64
+    - index_langfuzz_arm64
+    - publish_docker_langfuzz
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_langfuzz_amd64')
+      || contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_langfuzz_arm64'))
+      && (needs.index_langfuzz_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_langfuzz_amd64')) && (needs.index_langfuzz_arm64.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_langfuzz_arm64'))
+      && (needs.publish_docker_langfuzz.result == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_langfuzz_amd64') && !contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_langfuzz_arm64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: langfuzz
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_libfuzzer_amd64:
+    name: Schedule libfuzzer amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_libfuzzer_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_libfuzzer_amd64')
+      && needs.build_libfuzzer_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: libfuzzer
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_libfuzzer:
+    name: Publish libfuzzer Docker latest
+    needs:
+    - plan
+    - build_libfuzzer_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_libfuzzer_amd64') && needs.build_libfuzzer_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: libfuzzer
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_libfuzzer:
+    name: Create libfuzzer Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_libfuzzer_amd64
+    - publish_docker_libfuzzer
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_libfuzzer_amd64'))
+      && (needs.index_libfuzzer_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_libfuzzer_amd64')) && (needs.publish_docker_libfuzzer.result == 'success'
+      || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs), 'build_libfuzzer_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: libfuzzer
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_neqo_coverage_amd64:
+    name: Schedule neqo-coverage amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_neqo_coverage_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_neqo_coverage_amd64')
+      && needs.build_neqo_coverage_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: neqo-coverage
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_neqo_coverage:
+    name: Publish neqo-coverage Docker latest
+    needs:
+    - plan
+    - build_neqo_coverage_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_neqo_coverage_amd64') && needs.build_neqo_coverage_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: neqo-coverage
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_neqo_coverage:
+    name: Create neqo-coverage Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_neqo_coverage_amd64
+    - publish_docker_neqo_coverage
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_neqo_coverage_amd64'))
+      && (needs.index_neqo_coverage_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_neqo_coverage_amd64')) && (needs.publish_docker_neqo_coverage.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_neqo_coverage_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: neqo-coverage
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_nss_corpus_update_amd64:
+    name: Schedule nss-corpus-update amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_nss_corpus_update_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_nss_corpus_update_amd64')
+      && needs.build_nss_corpus_update_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: nss-corpus-update
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_nss_corpus_update:
+    name: Publish nss-corpus-update Docker latest
+    needs:
+    - plan
+    - build_nss_corpus_update_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nss_corpus_update_amd64') && needs.build_nss_corpus_update_amd64.result
+      == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: nss-corpus-update
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_nss_corpus_update:
+    name: Create nss-corpus-update Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_nss_corpus_update_amd64
+    - publish_docker_nss_corpus_update
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_nss_corpus_update_amd64'))
+      && (needs.index_nss_corpus_update_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nss_corpus_update_amd64')) && (needs.publish_docker_nss_corpus_update.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_nss_corpus_update_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: nss-corpus-update
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_nss_coverage_amd64:
+    name: Schedule nss-coverage amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_nss_coverage_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_nss_coverage_amd64')
+      && needs.build_nss_coverage_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: nss-coverage
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_nss_coverage:
+    name: Publish nss-coverage Docker latest
+    needs:
+    - plan
+    - build_nss_coverage_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nss_coverage_amd64') && needs.build_nss_coverage_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: nss-coverage
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_nss_coverage:
+    name: Create nss-coverage Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_nss_coverage_amd64
+    - publish_docker_nss_coverage
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_nss_coverage_amd64'))
+      && (needs.index_nss_coverage_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nss_coverage_amd64')) && (needs.publish_docker_nss_coverage.result ==
+      'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs), 'build_nss_coverage_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: nss-coverage
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_nyx_amd64:
+    name: Schedule nyx amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_nyx_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_nyx_amd64')
+      && needs.build_nyx_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: nyx
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_nyx:
+    name: Publish nyx Docker latest
+    needs:
+    - plan
+    - build_nyx_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nyx_amd64') && needs.build_nyx_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: nyx
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_nyx:
+    name: Create nyx Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_nyx_amd64
+    - publish_docker_nyx
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_nyx_amd64'))
+      && (needs.index_nyx_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_nyx_amd64')) && (needs.publish_docker_nyx.result == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_nyx_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: nyx
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_prefmonitor_amd64:
+    name: Schedule prefmonitor amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_prefmonitor_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_prefmonitor_amd64')
+      && needs.build_prefmonitor_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: prefmonitor
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_prefmonitor:
+    name: Publish prefmonitor Docker latest
+    needs:
+    - plan
+    - build_prefmonitor_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_prefmonitor_amd64') && needs.build_prefmonitor_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: prefmonitor
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_prefmonitor:
+    name: Create prefmonitor Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_prefmonitor_amd64
+    - publish_docker_prefmonitor
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_prefmonitor_amd64'))
+      && (needs.index_prefmonitor_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_prefmonitor_amd64')) && (needs.publish_docker_prefmonitor.result == 'success'
+      || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs), 'build_prefmonitor_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: prefmonitor
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_site_scout_amd64:
+    name: Schedule site-scout amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_site_scout_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_site_scout_amd64')
+      && needs.build_site_scout_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: site-scout
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_site_scout:
+    name: Publish site-scout Docker latest
+    needs:
+    - plan
+    - build_site_scout_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_site_scout_amd64') && needs.build_site_scout_amd64.result == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: site-scout
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_site_scout:
+    name: Create site-scout Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_site_scout_amd64
+    - publish_docker_site_scout
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_site_scout_amd64'))
+      && (needs.index_site_scout_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_site_scout_amd64')) && (needs.publish_docker_site_scout.result == 'success'
+      || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs), 'build_site_scout_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: site-scout
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_site_scout_android_amd64:
+    name: Schedule site-scout-android amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_site_scout_android_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_site_scout_android_amd64')
+      && needs.build_site_scout_android_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: site-scout-android
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publish_docker_site_scout_android:
+    name: Publish site-scout-android Docker latest
+    needs:
+    - plan
+    - build_site_scout_android_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && (contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_site_scout_android_amd64') && needs.build_site_scout_android_amd64.result
+      == 'success')
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: docker
+      service: site-scout-android
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ''
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  receipt_site_scout_android:
+    name: Create site-scout-android Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_site_scout_android_amd64
+    - publish_docker_site_scout_android
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_site_scout_android_amd64'))
+      && (needs.index_site_scout_android_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_site_scout_android_amd64')) && (needs.publish_docker_site_scout_android.result
+      == 'success' || (!contains(fromJSON(needs.plan.outputs.selected_docker_jobs),
+      'build_site_scout_android_amd64')))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: site-scout-android
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  index_site_scout_win_amd64:
+    name: Schedule site-scout-win amd64 Taskcluster import
+    needs:
+    - plan
+    - publication-bootstrap
+    - build_site_scout_win_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_site_scout_win_amd64')
+      && needs.build_site_scout_win_amd64.result == 'success'
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: index
+      service: site-scout-win
+      arch: amd64
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  receipt_site_scout_win:
+    name: Create site-scout-win Taskcluster publication receipt
+    needs:
+    - plan
+    - publication-bootstrap
+    - index_site_scout_win_amd64
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref
+      == 'refs/heads/main' && fromJSON(needs.plan.outputs.plan_json).publish && needs.publication-bootstrap.result
+      == 'success' && (contains(fromJSON(needs.plan.outputs.selected_jobs), 'build_site_scout_win_amd64'))
+      && (needs.index_site_scout_win_amd64.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'build_site_scout_win_amd64'))
+    uses: ./.github/workflows/publish-service.yml
+    with:
+      operation: receipt
+      service: site-scout-win
+      arch: ''
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      plan_json: ${{ needs.plan.outputs.plan_json }}
+      task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
+      job_results: ${{ toJSON(needs) }}
+    secrets:
+      TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+        }}
+  publication-done:
+    name: Orion publication submissions complete
+    needs:
+    - plan
+    - publication-bootstrap
+    - graph-result
+    - index_afl_amd64
+    - publish_docker_afl
+    - receipt_afl
+    - index_bugmon_amd64
+    - publish_docker_bugmon
+    - receipt_bugmon
+    - index_bugmon_win_amd64
+    - receipt_bugmon_win
+    - index_covdiff_amd64
+    - publish_docker_covdiff
+    - receipt_covdiff
+    - index_coverage_revision_amd64
+    - publish_docker_coverage_revision
+    - receipt_coverage_revision
+    - index_domino_web_tests_amd64
+    - publish_docker_domino_web_tests
+    - receipt_domino_web_tests
+    - index_funfuzz_amd64
+    - publish_docker_funfuzz
+    - receipt_funfuzz
+    - index_fuzzilli_amd64
+    - index_fuzzilli_arm64
+    - publish_docker_fuzzilli
+    - receipt_fuzzilli
+    - index_fuzzing_decision_amd64
+    - publish_docker_fuzzing_decision
+    - receipt_fuzzing_decision
+    - index_grizzly_amd64
+    - publish_docker_grizzly
+    - receipt_grizzly
+    - index_grizzly_android_amd64
+    - publish_docker_grizzly_android
+    - receipt_grizzly_android
+    - index_grizzly_reduce_monitor_amd64
+    - publish_docker_grizzly_reduce_monitor
+    - receipt_grizzly_reduce_monitor
+    - index_grizzly_win_amd64
+    - receipt_grizzly_win
+    - index_js_tests_distiller_amd64
+    - publish_docker_js_tests_distiller
+    - receipt_js_tests_distiller
+    - index_langfuzz_amd64
+    - index_langfuzz_arm64
+    - publish_docker_langfuzz
+    - receipt_langfuzz
+    - index_libfuzzer_amd64
+    - publish_docker_libfuzzer
+    - receipt_libfuzzer
+    - index_neqo_coverage_amd64
+    - publish_docker_neqo_coverage
+    - receipt_neqo_coverage
+    - index_nss_corpus_update_amd64
+    - publish_docker_nss_corpus_update
+    - receipt_nss_corpus_update
+    - index_nss_coverage_amd64
+    - publish_docker_nss_coverage
+    - receipt_nss_coverage
+    - index_nyx_amd64
+    - publish_docker_nyx
+    - receipt_nyx
+    - index_prefmonitor_amd64
+    - publish_docker_prefmonitor
+    - receipt_prefmonitor
+    - index_site_scout_amd64
+    - publish_docker_site_scout
+    - receipt_site_scout
+    - index_site_scout_android_amd64
+    - publish_docker_site_scout_android
+    - receipt_site_scout_android
+    - index_site_scout_win_amd64
+    - receipt_site_scout_win
+    if: always() && !cancelled() && fromJSON(needs.plan.outputs.plan_json).publish
+    runs-on: ubuntu-24.04
+    environment: fxci
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      task_id: ${{ steps.close.outputs.task_id }}
+      marker_expected: ${{ steps.close.outputs.marker_expected }}
+    steps:
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      with:
+        python-version: '3.13'
+    - run: python -m pip install -e services/orion-decision
+    - name: Close publication submissions
+      id: close
+      env:
+        TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+          }}
+        TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
+        TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+        GITHUB_TOKEN: ${{ github.token }}
+        ORION_PLAN_JSON: ${{ needs.plan.outputs.plan_json }}
+        ORION_JOB_RESULTS: ${{ toJSON(needs) }}
+        ORION_TASK_GROUP: ${{ needs.publication-bootstrap.outputs.task_group }}
+      run: 'printf ''%s'' "$ORION_PLAN_JSON" > "$RUNNER_TEMP/plan.json"
+
+        python -m orion_decision.gha_publish close --plan-file "$RUNNER_TEMP/plan.json"
+        --task-group "$ORION_TASK_GROUP" --output "$RUNNER_TEMP/publication-control.json"'
+    - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      if: always()
+      with:
+        name: orion-publication-control-${{ github.run_id }}-${{ github.run_attempt
+          }}
+        path: ${{ runner.temp }}/publication-control.json
+        if-no-files-found: error
+        retention-days: 7
+    - name: Await Taskcluster baseline marker
+      if: steps.close.outputs.task_id != ''
+      env:
+        TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+          }}
+        TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
+        TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+        ORION_TASK_ID: ${{ steps.close.outputs.task_id }}
+      run: python -m orion_decision.gha_publish wait-task --task-id "$ORION_TASK_ID"
+  publication-marker:
+    name: Publish Orion baseline marker index
+    needs:
+    - publication-done
+    if: '!cancelled() && needs.publication-done.result == ''success'' && needs.publication-done.outputs.task_id
+      != '''''
+    runs-on: ubuntu-24.04
+    environment: fxci
+    permissions:
+      contents: read
+    concurrency:
+      group: orion-fxci-main-marker
+      queue: max
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      with:
+        python-version: '3.13'
+    - run: python -m pip install -e services/orion-decision
+    - name: Index the FXCI baseline marker
+      env:
+        TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_GH_ORION_PUBLISHER_ACCESS_TOKEN
+          }}
+        TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
+        TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+        ORION_TASK_ID: ${{ needs.publication-done.outputs.task_id }}
+      run: python -m orion_decision.gha_publish promote-index --task-id "$ORION_TASK_ID"
+  publication-workers:
+    name: Taskcluster worker ${{ matrix.worker }}
+    needs:
+    - plan
+    if: always() && !cancelled() && fromJSON(needs.plan.outputs.plan_json).publish
+    runs-on: ubuntu-24.04
+    environment: fxci
+    strategy:
+      fail-fast: false
+      matrix:
+        worker:
+        - 1
+        - 2
+    permissions:
+      actions: read
+      contents: read
+    steps:
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      with:
+        python-version: '3.13'
+    - run: python -m pip install -e services/orion-decision
+    - name: Write protected GitHub token file
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        ORION_GITHUB_TOKEN_FILE: ${{ runner.temp }}/orion-github-token
+      run: 'umask 077
+
+        printf ''%s'' "$GITHUB_TOKEN" > "$ORION_GITHUB_TOKEN_FILE"
+
+        chmod 0600 "$ORION_GITHUB_TOKEN_FILE"'
+    - name: Run worker pool
+      env:
+        TASKCLUSTER_ACCESS_TOKEN: ${{ secrets.TASKCLUSTER_CI_WORKER_ORION_GHA_ACCESS_TOKEN
+          }}
+        TASKCLUSTER_CLIENT_ID: project/fuzzing/ci-worker-orion-gha
+        TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
+        TASKCLUSTER_WST_AUDIENCE: ${{ vars.TASKCLUSTER_WST_AUDIENCE }}
+        TASKCLUSTER_WST_SERVER_URL: ${{ vars.TASKCLUSTER_WST_SERVER_URL }}
+        GITHUB_TOKEN: ${{ github.token }}
+        ORION_GITHUB_TOKEN_FILE: ${{ runner.temp }}/orion-github-token
+        ORION_PLAN_JSON: ${{ needs.plan.outputs.plan_json }}
+        TC_WORKER_ID: gh-orion-publish-${{ github.run_id }}-${{ github.run_attempt
+          }}-${{ matrix.worker }}
+      run: 'printf ''%s'' "$ORION_PLAN_JSON" > "$RUNNER_TEMP/plan.json"
+
+        python -m orion_decision.gha_publish worker-pool --plan-file "$RUNNER_TEMP/plan.json"
+        --timeout 16200'
+    timeout-minutes: 360
+  result:
+    name: Orion workflow result
+    needs:
+    - plan
+    - graph-result
+    - publication-done
+    - publication-marker
+    - publication-workers
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: Require graph and publication success
+      env:
+        ORION_GRAPH_RESULT: ${{ needs.graph-result.result }}
+        ORION_PUBLISH: ${{ needs.plan.outputs.publish }}
+        ORION_PUBLICATION_RESULT: ${{ needs.publication-done.result }}
+        ORION_MARKER_EXPECTED: ${{ needs.publication-done.outputs.marker_expected
+          }}
+        ORION_MARKER_RESULT: ${{ needs.publication-marker.result }}
+        ORION_WORKERS_RESULT: ${{ needs.publication-workers.result }}
+      run: "python - <<'PY'\nimport os, sys\nif os.environ['ORION_GRAPH_RESULT'] !=\
+        \ 'success':\n    sys.exit('Selected Orion graph jobs did not all succeed')\n\
+        if os.environ['ORION_PUBLISH'] == 'true':\n    if os.environ['ORION_PUBLICATION_RESULT']\
+        \ != 'success':\n        sys.exit('Publication submissions failed')\n    marker\
+        \ = os.environ['ORION_MARKER_EXPECTED']\n    if marker not in {'true', 'false'}:\n\
+        \        sys.exit('Publication marker decision is missing')\n    expected\
+        \ = 'success' if marker == 'true' else 'skipped'\n    if os.environ['ORION_MARKER_RESULT']\
+        \ != expected:\n        sys.exit('Publication marker indexing failed')\n \
+        \   if os.environ['ORION_WORKERS_RESULT'] != 'success':\n        sys.exit('Workers\
+        \ did not drain')\nPY"

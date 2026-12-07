@@ -9,20 +9,17 @@ from datetime import timedelta
 from dateutil.relativedelta import relativedelta
 from taskcluster.helper import TaskclusterConfig
 
-TASKCLUSTER_ROOT_URL = os.getenv(
-    "TASKCLUSTER_ROOT_URL", "https://community-tc.services.mozilla.com"
+TASKCLUSTER_ROOT_URL = (
+    os.getenv("TASKCLUSTER_ROOT_URL")
+    or os.getenv("ORION_TASKCLUSTER_ROOT_URL")
+    or "https://firefox-ci-tc.services.mozilla.com"
 )
 Taskcluster = TaskclusterConfig(TASKCLUSTER_ROOT_URL)
 
 ARTIFACTS_EXPIRE = relativedelta(months=6)  # timedelta doesn't support months
-CRON_PERIOD = timedelta(days=7)
 DEADLINE = timedelta(days=1)
-MAX_RUN_TIME = timedelta(hours=1)
 OWNER_EMAIL = "truber@mozilla.com"
 PROVISIONER_ID = "proj-fuzzing"
+SCHEDULER_ID = "fuzzing"
 SOURCE_URL = "https://github.com/MozillaSecurity/orion"
-WORKER_TYPE = "ci"
-WORKER_TYPE_ARM64 = "ci-arm64"
-WORKER_TYPE_MSYS = "ci-windows"
-WORKER_TYPE_BREW = "ci-osx"
 del os, relativedelta, timedelta, TaskclusterConfig

@@ -1,0 +1,30 @@
+---
+# FXCI environments config fixture with regions configured for the test pools.
+firefoxci:
+  azure_config:
+    untrusted_subscription: 108d46d5-fe9b-4850-9a7d-8c914aa6c1f0
+    location:
+      - centralus
+      - eastus
+      - eastus2
+      - francecentral
+      - northcentralus
+      - northeurope
+      - southcentralus
+      - westus
+      - westus2
+      - westeurope
+    wst_server_url: https://firefoxci-websocktunnel.services.mozilla.com/
+    wst_audience: firefoxcitc
+  google_config:
+    wst_server_url: https://gcp-websocktunnel.services.mozilla.com/
+    wst_audience: firefoxci-gcp
+    zones:
+      by-region:
+        us-central1: [us-central1-a]
+        us-west1: [us-west1-a, us-west1-b]
+        # Configured GCP regions are all available to fuzzing pools.
+        europe-west4: [europe-west4-a]
+    invalid-instances:
+      - zones: [us-east1-b, us-east1-d, us-west1-c]
+        families: [n1]

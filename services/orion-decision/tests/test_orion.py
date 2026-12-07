@@ -80,6 +80,60 @@ def test_service_load_tests() -> None:
     assert "/path/to/test" in task["payload"]["command"][-1]
 
 
+def test_tox_service_test_python_metadata() -> None:
+    """Native Python metadata records the version and leaves image unset."""
+    test = ServiceTest.from_defn(
+        {"name": "python-test", "type": "tox", "python": "3.10", "toxenv": "py310"}
+    )
+    assert isinstance(test, ToxServiceTest)
+    assert test.image is None
+    assert test.python_version == "3.10"
+    assert test.toxenv == "py310"
+
+
+@pytest.mark.parametrize(
+    "defn, error",
+    (
+        (
+            {"name": "test", "type": "tox", "toxenv": "py310"},
+            "Missing test fields",
+        ),
+        (
+            {
+                "name": "test",
+                "type": "tox",
+                "image": "python:3.10",
+                "python": "3.10",
+                "toxenv": "py310",
+            },
+            "Exactly one of 'image' or 'python'",
+        ),
+    ),
+)
+def test_tox_service_test_requires_exactly_one_runtime(
+    defn: dict[str, Any], error: str
+) -> None:
+    """Tox metadata must choose either an image or a native Python version."""
+    with pytest.raises(RuntimeError, match=error):
+        ServiceTest.from_defn(defn)
+
+
+@pytest.mark.parametrize("version", ("", "3", "3.10.1", 3.10, None))
+def test_tox_service_test_python_version_must_be_major_minor(version: Any) -> None:
+    """Python versions must be explicit major.minor strings."""
+    with pytest.raises(RuntimeError, match=r"major\.minor string"):
+        ServiceTest.from_defn(
+            {"name": "test", "type": "tox", "python": version, "toxenv": "py310"}
+        )
+
+
+def test_tox_service_test_positional_legacy_constructor() -> None:
+    """The original positional constructor remains compatible with callers."""
+    test = ToxServiceTest("legacy", "python:3.10", "py310")
+    assert test.image == "python:3.10"
+    assert test.python_version is None
+
+
 @pytest.mark.parametrize(
     "defn", yaml_load((FIXTURES / "services05" / "service.yaml").read_text())["tests"]
 )
@@ -146,14 +200,13 @@ def test_service_load_test_only() -> None:
 @pytest.mark.parametrize(
     "dirty_paths,expect_services,expect_recipes",
     (
-        # test that if install.sh changes, images that use it are marked dirty,
-        # script.sh is skipped as a test
+        # test that changes to the install script and its recipe test are selected
         (
             [
                 Path("recipes") / "linux" / "tests" / "script.sh",
                 Path("recipes") / "linux" / "install.sh",
             ],
-            {"test1", "test2", "test4"},
+            {"test1", "test2", "test3", "test4"},
             {"install.sh"},
         ),
         # test that change to files in test3 mark test3 dirty
@@ -220,6 +273,7 @@ def test_service_deps(
     assert svcs["test3"].path_deps == {
         root / "test3" / "Dockerfile",
         root / "test3" / "service.yaml",
+        root / "recipes" / "linux" / "tests" / "script.sh",
     }
     assert svcs["test4"].path_deps == {
         root / "test4" / "Dockerfile",
@@ -274,6 +328,7 @@ def test_service_deps(
 
 
 def test_services_force_dirty(mocker: MockerFixture) -> None:
+    """Verify a changed service marks its weakly dependent recipe dirty."""
     root = FIXTURES / "services10"
     repo = mocker.Mock(spec="orion_decision.git.GitRepo")
     repo.path = root

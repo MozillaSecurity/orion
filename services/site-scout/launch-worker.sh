@@ -141,7 +141,7 @@ fi
 if [[ -n $COVERAGE ]]; then
   extra_flags+=("--coverage")
   retry fuzzfetch -n build --coverage
-  export ARTIFACT_ROOT="https://community-tc.services.mozilla.com/api/index/v1/task/project.fuzzing.coverage-revision.latest/artifacts/public"
+  export ARTIFACT_ROOT="https://firefox-ci-tc.services.mozilla.com/api/index/v1/task/project.fuzzing.coverage-revision.latest/artifacts/public"
   SOURCE_URL="$(resolve-url "$ARTIFACT_ROOT/source.zip")"
   export SOURCE_URL
 
@@ -168,6 +168,12 @@ else
       ;;
     debug32)
       fuzzfetch_flags+=(--debug --cpu x86)
+      ;;
+    fuzzing-asan)
+      fuzzfetch_flags+=(--fuzzing --asan)
+      ;;
+    fuzzing-debug)
+      fuzzfetch_flags+=(--fuzzing --debug)
       ;;
     *)
       fuzzfetch_flags+=("--$build")

@@ -51,8 +51,9 @@ class Workflow:
 
         assert isinstance(config, dict)
         if "community_config" not in config:
+            # Keep the historical secret key while targeting FXCI's config repo.
             config["community_config"] = {
-                "url": "git@github.com:taskcluster/community-tc-config.git",
+                "url": "git@github.com:mozilla-releng/fxci-config.git",
                 "revision": "main",
             }
 
@@ -115,7 +116,7 @@ class Workflow:
 
             # Clone the configuration repository
             if revision is None:
-                revision = "master"
+                revision = "main"
             LOG.info(f"Cloning {url} @ {revision}")
             cmd = ["git", "init", str(path)]
             subprocess.check_output(cmd)

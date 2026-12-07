@@ -49,6 +49,7 @@ REDUCTION_EXPIRES = timedelta(weeks=4)
 DEFAULT_REDUCTION_STRATEGIES = (
     "list",
     "lines",
+    "js-document-all",
     "markup-tree-sitter",
     "css-merge",
     "css-tree-sitter",
@@ -56,9 +57,12 @@ DEFAULT_REDUCTION_STRATEGIES = (
     "js-remove-wrappers",
     "js-inline-functions",
     "js-proxy-inline",
+    "js-object-properties",
     "js-unused-vars",
     "lines",
+    "jschars",
     "prettier",
+    "lines",
 )
 SCHEDULER_ID = "fuzzing"
 PROVISIONER_ID = "proj-fuzzing"
@@ -372,11 +376,11 @@ class ReductionMonitor(ReductionWorkflow):
         now = datetime.now(timezone.utc)
         if os_name == "windows":
             image_task_id = self.image_artifact_task(
-                "project.fuzzing.orion.grizzly-win.master"
+                "project.fuzzing.orion.grizzly-win.main"
             )
         elif os_name == "macosx":
             image_task_id = self.image_artifact_task(
-                "project.fuzzing.orion.grizzly-macos.master"
+                "project.fuzzing.orion.grizzly-macos.main"
             )
         else:
             image_task_id = None
