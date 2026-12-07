@@ -34,7 +34,7 @@ jobs:
     steps:
     - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       with:
-        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        ref: ${{ github.sha }}
         fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -44,7 +44,7 @@ jobs:
     - id: plan
       env:
         ORION_FORCE_SERVICES: ${{ inputs.force_services }}
-        ORION_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        ORION_REVISION: ${{ github.sha }}
         ORION_EVENT: ${{ github.event_name }}
         ORION_BRANCH: ${{ github.ref_name }}
         ORION_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
@@ -81,7 +81,7 @@ jobs:
       name: cleanup.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_common_sh:
     name: 'recipe_test: common.sh'
@@ -95,7 +95,7 @@ jobs:
       name: common.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_dbgsyms_sh:
     name: 'recipe_test: dbgsyms.sh'
@@ -111,7 +111,7 @@ jobs:
       name: dbgsyms.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_fluentbit_sh:
     name: 'recipe_test: fluentbit.sh'
@@ -127,7 +127,7 @@ jobs:
       name: fluentbit.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_fuzzfetch_sh:
     name: 'recipe_test: fuzzfetch.sh'
@@ -143,7 +143,7 @@ jobs:
       name: fuzzfetch.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_fuzzing_tc_sh:
     name: 'recipe_test: fuzzing tc.sh'
@@ -159,7 +159,7 @@ jobs:
       name: fuzzing_tc.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_fuzzmanager_sh:
     name: 'recipe_test: fuzzmanager.sh'
@@ -175,7 +175,7 @@ jobs:
       name: fuzzmanager.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_gcov_9_sh:
     name: 'recipe_test: gcov-9.sh'
@@ -191,7 +191,7 @@ jobs:
       name: gcov-9.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_grcov_sh:
     name: 'recipe_test: grcov.sh'
@@ -210,7 +210,7 @@ jobs:
       name: grcov.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_gsutil_sh:
     name: 'recipe_test: gsutil.sh'
@@ -226,7 +226,7 @@ jobs:
       name: gsutil.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_htop_sh:
     name: 'recipe_test: htop.sh'
@@ -242,7 +242,7 @@ jobs:
       name: htop.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_js32_deps_sh:
     name: 'recipe_test: js32 deps.sh'
@@ -263,7 +263,7 @@ jobs:
       name: js32_deps.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_llvm_cov_sh:
     name: 'recipe_test: llvm-cov.sh'
@@ -282,7 +282,7 @@ jobs:
       name: llvm-cov.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_llvm_symbolizer_sh:
     name: 'recipe_test: llvm-symbolizer.sh'
@@ -301,7 +301,7 @@ jobs:
       name: llvm-symbolizer.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_llvm_sh:
     name: 'recipe_test: llvm.sh'
@@ -317,7 +317,7 @@ jobs:
       name: llvm.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_nodejs_sh:
     name: 'recipe_test: nodejs.sh'
@@ -333,7 +333,7 @@ jobs:
       name: nodejs.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_pernosco_submit_sh:
     name: 'recipe_test: pernosco submit.sh'
@@ -349,7 +349,7 @@ jobs:
       name: pernosco_submit.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_poetry_sh:
     name: 'recipe_test: poetry.sh'
@@ -365,7 +365,7 @@ jobs:
       name: poetry.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_prefpicker_sh:
     name: 'recipe_test: prefpicker.sh'
@@ -381,7 +381,7 @@ jobs:
       name: prefpicker.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_radamsa_sh:
     name: 'recipe_test: radamsa.sh'
@@ -397,7 +397,7 @@ jobs:
       name: radamsa.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_rr_sh:
     name: 'recipe_test: rr.sh'
@@ -416,7 +416,7 @@ jobs:
       name: rr.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_sentry_sh:
     name: 'recipe_test: sentry.sh'
@@ -432,7 +432,7 @@ jobs:
       name: sentry.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_taskcluster_sh:
     name: 'recipe_test: taskcluster.sh'
@@ -448,7 +448,7 @@ jobs:
       name: taskcluster.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_taskgraph_m_c_latest_sh:
     name: 'recipe_test: taskgraph-m-c-latest.sh'
@@ -464,7 +464,7 @@ jobs:
       name: taskgraph-m-c-latest.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_uv_sh:
     name: 'recipe_test: uv.sh'
@@ -480,7 +480,7 @@ jobs:
       name: uv.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   recipe_test_worker_sh:
     name: 'recipe_test: worker.sh'
@@ -496,7 +496,7 @@ jobs:
       name: worker.sh
       arch: ''
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_afl_amd64:
     name: 'build: afl'
@@ -559,7 +559,7 @@ jobs:
       name: afl
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_bugmon_amd64:
     name: 'build: bugmon'
@@ -587,7 +587,7 @@ jobs:
       name: bugmon
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_bugmon_win_amd64:
     name: 'build: bugmon-win'
@@ -601,7 +601,7 @@ jobs:
       name: bugmon-win
       arch: amd64
       runner: windows-2025
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_covdiff_amd64:
     name: 'build: covdiff'
@@ -630,7 +630,7 @@ jobs:
       name: covdiff
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_coverage_revision_amd64:
     name: 'build: coverage-revision'
@@ -646,7 +646,7 @@ jobs:
       name: coverage-revision
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_domino_web_tests_amd64:
     name: 'build: domino-web-tests'
@@ -670,7 +670,7 @@ jobs:
       name: domino-web-tests
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_funfuzz_amd64:
     name: 'build: funfuzz'
@@ -719,7 +719,7 @@ jobs:
       name: funfuzz
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_fuzzilli_amd64:
     name: 'build: fuzzilli'
@@ -768,7 +768,7 @@ jobs:
       name: fuzzilli
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_fuzzilli_arm64:
     name: 'build: fuzzilli'
@@ -817,7 +817,7 @@ jobs:
       name: fuzzilli
       arch: arm64
       runner: ubuntu-24.04-arm
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   service_test_fuzzing_decision:
     name: 'service test: fuzzing-decision'
@@ -828,7 +828,7 @@ jobs:
     uses: ./.github/workflows/test-service.yml
     with:
       name: fuzzing-decision
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       tests_json: '[{"name":"python 3.10 unittests","python":"3.10","test_index":0},{"name":"python
         3.11 unittests","python":"3.11","test_index":1},{"name":"python 3.12 unittests","python":"3.12","test_index":2},{"name":"python
@@ -847,7 +847,7 @@ jobs:
       name: fuzzing-decision
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_grizzly_amd64:
     name: 'build: grizzly'
@@ -901,7 +901,7 @@ jobs:
       name: grizzly
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_grizzly_android_amd64:
     name: 'build: grizzly-android'
@@ -922,7 +922,7 @@ jobs:
       name: grizzly-android
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_grizzly_reduce_monitor_amd64:
     name: 'build: grizzly-reduce-monitor'
@@ -936,7 +936,7 @@ jobs:
       name: grizzly-reduce-monitor
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_grizzly_win_amd64:
     name: 'build: grizzly-win'
@@ -950,7 +950,7 @@ jobs:
       name: grizzly-win
       arch: amd64
       runner: windows-2025
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_js_tests_distiller_amd64:
     name: 'build: js-tests-distiller'
@@ -976,7 +976,7 @@ jobs:
       name: js-tests-distiller
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_langfuzz_amd64:
     name: 'build: langfuzz'
@@ -1022,7 +1022,7 @@ jobs:
       name: langfuzz
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_langfuzz_arm64:
     name: 'build: langfuzz'
@@ -1068,7 +1068,7 @@ jobs:
       name: langfuzz
       arch: arm64
       runner: ubuntu-24.04-arm
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_libfuzzer_amd64:
     name: 'build: libfuzzer'
@@ -1124,7 +1124,7 @@ jobs:
       name: libfuzzer
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_neqo_coverage_amd64:
     name: 'build: neqo-coverage'
@@ -1168,7 +1168,7 @@ jobs:
       name: neqo-coverage
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_nss_corpus_update_amd64:
     name: 'build: nss-corpus-update'
@@ -1192,7 +1192,7 @@ jobs:
       name: nss-corpus-update
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_nss_coverage_amd64:
     name: 'build: nss-coverage'
@@ -1236,7 +1236,7 @@ jobs:
       name: nss-coverage
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_nyx_amd64:
     name: 'build: nyx'
@@ -1284,7 +1284,7 @@ jobs:
       name: nyx
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   service_test_nyx_ipc_manager:
     name: 'service test: nyx ipc manager'
@@ -1295,7 +1295,7 @@ jobs:
     uses: ./.github/workflows/test-service.yml
     with:
       name: nyx_ipc_manager
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       tests_json: '[{"name":"lint","python":"3.10","test_index":0}]'
   service_test_orion:
@@ -1307,7 +1307,7 @@ jobs:
     uses: ./.github/workflows/test-service.yml
     with:
       name: orion
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       tests_json: '[{"name":"lint","python":"3.10","test_index":0}]'
   service_test_orion_decision:
@@ -1321,7 +1321,7 @@ jobs:
     uses: ./.github/workflows/test-service.yml
     with:
       name: orion-decision
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       tests_json: '[{"name":"python 3.10 unittests","python":"3.10","test_index":0},{"name":"python
         3.11 unittests","python":"3.11","test_index":1},{"name":"python 3.12 unittests","python":"3.12","test_index":2},{"name":"python
@@ -1350,7 +1350,7 @@ jobs:
       name: prefmonitor
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_site_scout_amd64:
     name: 'build: site-scout'
@@ -1376,7 +1376,7 @@ jobs:
       name: site-scout
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_site_scout_android_amd64:
     name: 'build: site-scout-android'
@@ -1392,7 +1392,7 @@ jobs:
       name: site-scout-android
       arch: amd64
       runner: ubuntu-24.04
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   build_site_scout_win_amd64:
     name: 'build: site-scout-win'
@@ -1406,7 +1406,7 @@ jobs:
       name: site-scout-win
       arch: amd64
       runner: windows-2025
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
   service_test_symbol_filter:
     name: 'service test: symbol-filter'
@@ -1417,7 +1417,7 @@ jobs:
     uses: ./.github/workflows/test-service.yml
     with:
       name: symbol-filter
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       tests_json: '[{"name":"python 3.10 unittests","python":"3.10","test_index":0},{"name":"python
         3.11 unittests","python":"3.11","test_index":1},{"name":"python 3.12 unittests","python":"3.12","test_index":2},{"name":"python
@@ -1510,7 +1510,7 @@ jobs:
     steps:
     - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       with:
-        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        ref: ${{ github.sha }}
         persist-credentials: false
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
       with:
@@ -1553,7 +1553,7 @@ jobs:
       operation: index
       service: afl
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1573,7 +1573,7 @@ jobs:
       operation: docker
       service: afl
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -1597,7 +1597,7 @@ jobs:
       operation: receipt
       service: afl
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1619,7 +1619,7 @@ jobs:
       operation: index
       service: bugmon
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1639,7 +1639,7 @@ jobs:
       operation: docker
       service: bugmon
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -1663,7 +1663,7 @@ jobs:
       operation: receipt
       service: bugmon
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1685,7 +1685,7 @@ jobs:
       operation: index
       service: bugmon-win
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1708,7 +1708,7 @@ jobs:
       operation: receipt
       service: bugmon-win
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1730,7 +1730,7 @@ jobs:
       operation: index
       service: covdiff
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1750,7 +1750,7 @@ jobs:
       operation: docker
       service: covdiff
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -1774,7 +1774,7 @@ jobs:
       operation: receipt
       service: covdiff
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1796,7 +1796,7 @@ jobs:
       operation: index
       service: coverage-revision
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1817,7 +1817,7 @@ jobs:
       operation: docker
       service: coverage-revision
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -1842,7 +1842,7 @@ jobs:
       operation: receipt
       service: coverage-revision
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1864,7 +1864,7 @@ jobs:
       operation: index
       service: domino-web-tests
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1885,7 +1885,7 @@ jobs:
       operation: docker
       service: domino-web-tests
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -1910,7 +1910,7 @@ jobs:
       operation: receipt
       service: domino-web-tests
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1932,7 +1932,7 @@ jobs:
       operation: index
       service: funfuzz
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1952,7 +1952,7 @@ jobs:
       operation: docker
       service: funfuzz
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -1976,7 +1976,7 @@ jobs:
       operation: receipt
       service: funfuzz
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -1998,7 +1998,7 @@ jobs:
       operation: index
       service: fuzzilli
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2020,7 +2020,7 @@ jobs:
       operation: index
       service: fuzzilli
       arch: arm64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2043,7 +2043,7 @@ jobs:
       operation: docker
       service: fuzzilli
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2072,7 +2072,7 @@ jobs:
       operation: receipt
       service: fuzzilli
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2094,7 +2094,7 @@ jobs:
       operation: index
       service: fuzzing-decision
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2115,7 +2115,7 @@ jobs:
       operation: docker
       service: fuzzing-decision
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2140,7 +2140,7 @@ jobs:
       operation: receipt
       service: fuzzing-decision
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2162,7 +2162,7 @@ jobs:
       operation: index
       service: grizzly
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2182,7 +2182,7 @@ jobs:
       operation: docker
       service: grizzly
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2206,7 +2206,7 @@ jobs:
       operation: receipt
       service: grizzly
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2228,7 +2228,7 @@ jobs:
       operation: index
       service: grizzly-android
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2249,7 +2249,7 @@ jobs:
       operation: docker
       service: grizzly-android
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2274,7 +2274,7 @@ jobs:
       operation: receipt
       service: grizzly-android
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2296,7 +2296,7 @@ jobs:
       operation: index
       service: grizzly-reduce-monitor
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2317,7 +2317,7 @@ jobs:
       operation: docker
       service: grizzly-reduce-monitor
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2342,7 +2342,7 @@ jobs:
       operation: receipt
       service: grizzly-reduce-monitor
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2364,7 +2364,7 @@ jobs:
       operation: index
       service: grizzly-win
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2387,7 +2387,7 @@ jobs:
       operation: receipt
       service: grizzly-win
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2409,7 +2409,7 @@ jobs:
       operation: index
       service: js-tests-distiller
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2430,7 +2430,7 @@ jobs:
       operation: docker
       service: js-tests-distiller
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2455,7 +2455,7 @@ jobs:
       operation: receipt
       service: js-tests-distiller
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2477,7 +2477,7 @@ jobs:
       operation: index
       service: langfuzz
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2499,7 +2499,7 @@ jobs:
       operation: index
       service: langfuzz
       arch: arm64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2522,7 +2522,7 @@ jobs:
       operation: docker
       service: langfuzz
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2551,7 +2551,7 @@ jobs:
       operation: receipt
       service: langfuzz
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2573,7 +2573,7 @@ jobs:
       operation: index
       service: libfuzzer
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2593,7 +2593,7 @@ jobs:
       operation: docker
       service: libfuzzer
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2617,7 +2617,7 @@ jobs:
       operation: receipt
       service: libfuzzer
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2639,7 +2639,7 @@ jobs:
       operation: index
       service: neqo-coverage
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2659,7 +2659,7 @@ jobs:
       operation: docker
       service: neqo-coverage
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2684,7 +2684,7 @@ jobs:
       operation: receipt
       service: neqo-coverage
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2706,7 +2706,7 @@ jobs:
       operation: index
       service: nss-corpus-update
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2727,7 +2727,7 @@ jobs:
       operation: docker
       service: nss-corpus-update
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2752,7 +2752,7 @@ jobs:
       operation: receipt
       service: nss-corpus-update
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2774,7 +2774,7 @@ jobs:
       operation: index
       service: nss-coverage
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2794,7 +2794,7 @@ jobs:
       operation: docker
       service: nss-coverage
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2818,7 +2818,7 @@ jobs:
       operation: receipt
       service: nss-coverage
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2840,7 +2840,7 @@ jobs:
       operation: index
       service: nyx
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2860,7 +2860,7 @@ jobs:
       operation: docker
       service: nyx
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2884,7 +2884,7 @@ jobs:
       operation: receipt
       service: nyx
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2906,7 +2906,7 @@ jobs:
       operation: index
       service: prefmonitor
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2926,7 +2926,7 @@ jobs:
       operation: docker
       service: prefmonitor
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -2950,7 +2950,7 @@ jobs:
       operation: receipt
       service: prefmonitor
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2972,7 +2972,7 @@ jobs:
       operation: index
       service: site-scout
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -2992,7 +2992,7 @@ jobs:
       operation: docker
       service: site-scout
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -3016,7 +3016,7 @@ jobs:
       operation: receipt
       service: site-scout
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -3038,7 +3038,7 @@ jobs:
       operation: index
       service: site-scout-android
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -3059,7 +3059,7 @@ jobs:
       operation: docker
       service: site-scout-android
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ''
       job_results: ${{ toJSON(needs) }}
@@ -3084,7 +3084,7 @@ jobs:
       operation: receipt
       service: site-scout-android
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -3106,7 +3106,7 @@ jobs:
       operation: index
       service: site-scout-win
       arch: amd64
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -3129,7 +3129,7 @@ jobs:
       operation: receipt
       service: site-scout-win
       arch: ''
-      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      revision: ${{ github.sha }}
       plan_json: ${{ needs.plan.outputs.plan_json }}
       task_group: ${{ needs.publication-bootstrap.outputs.task_group }}
       job_results: ${{ toJSON(needs) }}
@@ -3225,7 +3225,7 @@ jobs:
     steps:
     - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       with:
-        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        ref: ${{ github.sha }}
         persist-credentials: false
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
       with:
@@ -3280,7 +3280,7 @@ jobs:
     steps:
     - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       with:
-        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        ref: ${{ github.sha }}
         fetch-depth: 0
         persist-credentials: false
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -3314,7 +3314,7 @@ jobs:
     steps:
     - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       with:
-        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        ref: ${{ github.sha }}
         persist-credentials: false
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
       with:
