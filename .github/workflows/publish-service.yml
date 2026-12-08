@@ -77,7 +77,7 @@ jobs:
             --artifact-only --output "$RUNNER_TEMP/manifest.json"
           python -m orion_decision.gha_publish schedule \
             --manifest-file "$RUNNER_TEMP/manifest.json" \
-            --task-group "$ORION_TASK_GROUP"
+            --task-group="$ORION_TASK_GROUP"
       - name: Create publication receipt
         id: receipt
         if: inputs.operation == 'receipt'
@@ -93,7 +93,7 @@ jobs:
           python -m orion_decision.gha_publish receipt
           --plan-file "$RUNNER_TEMP/plan.json"
           --service "$ORION_SERVICE"
-          --task-group "$ORION_TASK_GROUP"
+          --task-group="$ORION_TASK_GROUP"
       - name: Await Taskcluster publication artifact
         id: completed
         if: steps.index.outputs.task_id != '' || steps.receipt.outputs.task_id != ''
@@ -103,7 +103,7 @@ jobs:
           TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
           ORION_TASK_ID: ${{ steps.index.outputs.task_id || steps.receipt.outputs.task_id }}
         run: |
-          python -m orion_decision.gha_publish wait-task --task-id "$ORION_TASK_ID" --timeout 16200
+          python -m orion_decision.gha_publish wait-task --task-id="$ORION_TASK_ID" --timeout 16200
           printf 'task_id=%s\n' "$ORION_TASK_ID" >> "$GITHUB_OUTPUT"
   promote-fxci:
     needs: publish
@@ -130,7 +130,7 @@ jobs:
           TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
           TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
           ORION_TASK_ID: ${{ needs.publish.outputs.task_id }}
-        run: python -m orion_decision.gha_publish promote-index --task-id "$ORION_TASK_ID"
+        run: python -m orion_decision.gha_publish promote-index --task-id="$ORION_TASK_ID"
   stage-docker:
     if: inputs.operation == 'docker'
     runs-on: ubuntu-24.04

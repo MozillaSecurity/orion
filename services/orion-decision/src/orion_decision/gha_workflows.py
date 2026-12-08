@@ -493,7 +493,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                     'printf \'%s\' "$ORION_PLAN_JSON" > "$RUNNER_TEMP/plan.json"\n'
                     "python -m orion_decision.gha_publish close "
                     '--plan-file "$RUNNER_TEMP/plan.json" '
-                    '--task-group "$ORION_TASK_GROUP" '
+                    '--task-group="$ORION_TASK_GROUP" '
                     '--output "$RUNNER_TEMP/publication-control.json"'
                 ),
             },
@@ -523,7 +523,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                 },
                 "run": (
                     "python -m orion_decision.gha_publish wait-task "
-                    '--task-id "$ORION_TASK_ID"'
+                    '--task-id="$ORION_TASK_ID"'
                 ),
             },
         ],
@@ -564,7 +564,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                 },
                 "run": (
                     "python -m orion_decision.gha_publish promote-index "
-                    '--task-id "$ORION_TASK_ID"'
+                    '--task-id="$ORION_TASK_ID"'
                 ),
             },
         ],
