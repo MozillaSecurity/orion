@@ -3245,7 +3245,7 @@ jobs:
       run: 'printf ''%s'' "$ORION_PLAN_JSON" > "$RUNNER_TEMP/plan.json"
 
         python -m orion_decision.gha_publish close --plan-file "$RUNNER_TEMP/plan.json"
-        --task-group "$ORION_TASK_GROUP" --output "$RUNNER_TEMP/publication-control.json"'
+        --task-group="$ORION_TASK_GROUP" --output "$RUNNER_TEMP/publication-control.json"'
     - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
       if: always()
       with:
@@ -3262,7 +3262,7 @@ jobs:
         TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
         TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
         ORION_TASK_ID: ${{ steps.close.outputs.task_id }}
-      run: python -m orion_decision.gha_publish wait-task --task-id "$ORION_TASK_ID"
+      run: python -m orion_decision.gha_publish wait-task --task-id="$ORION_TASK_ID"
   publication-marker:
     name: Publish Orion baseline marker index
     needs:
@@ -3294,7 +3294,7 @@ jobs:
         TASKCLUSTER_CLIENT_ID: project/fuzzing/gh-orion-publisher
         TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
         ORION_TASK_ID: ${{ needs.publication-done.outputs.task_id }}
-      run: python -m orion_decision.gha_publish promote-index --task-id "$ORION_TASK_ID"
+      run: python -m orion_decision.gha_publish promote-index --task-id="$ORION_TASK_ID"
   publication-workers:
     name: Taskcluster worker ${{ matrix.worker }}
     needs:

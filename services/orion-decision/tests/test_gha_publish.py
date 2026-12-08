@@ -5,10 +5,12 @@
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import urllib.error
@@ -1330,6 +1332,34 @@ def test_monitor_does_not_treat_an_idle_worker_as_success(
 
     with pytest.raises(TimeoutError, match="publication tasks"):
         gha_publish.monitor_imports(manifest, queue=Queue(), timeout=1, poll_interval=0)
+
+
+@pytest.mark.parametrize(
+    ("workflow", "call_count"), [("orion.yml", 3), ("publish-service.yml", 4)]
+)
+def test_workflow_passes_leading_dash_taskcluster_ids(
+    workflow: str, call_count: int
+) -> None:
+    """Taskcluster IDs starting with a dash must reach argparse as option values."""
+    path = Path(__file__).resolve().parents[3] / ".github" / "workflows" / workflow
+    jobs = safe_load(path.read_text())["jobs"]
+    task_id = "-C7GdXJTS0yVyvmO4suH7A"
+    parser = argparse.ArgumentParser()
+    for option in ("--task-group", "--task-id"):
+        parser.add_argument(option)
+
+    calls = 0
+    for job in jobs.values():
+        for step in job.get("steps", []):
+            command = step.get("run", "")
+            for argument in re.findall(
+                r'--task-(?:group|id)[ =]"\$ORION_TASK_(?:GROUP|ID)"', command
+            ):
+                expanded = re.sub(r"\$ORION_TASK_(?:GROUP|ID)", task_id, argument)
+                args = parser.parse_args(shlex.split(expanded))
+                assert task_id in (args.task_group, args.task_id)
+                calls += 1
+    assert calls == call_count
 
 
 @pytest.mark.parametrize(
