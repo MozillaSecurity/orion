@@ -9,15 +9,18 @@ import argparse
 import hashlib
 import json
 import os
+import random
 import re
 import shlex
 import shutil
 import stat
 import time
+import urllib.error
 import urllib.request
 import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -40,6 +43,9 @@ WORKER = "orion-gha-publish"
 WORKER_CLIENT = "project/fuzzing/ci-worker-orion-gha"
 MARKER_ROUTE = "project.fuzzing.orion.gha.main"
 MANIFEST_SCHEMA = 2
+ARTIFACT_RETRY_WINDOW = 360
+ARTIFACT_INITIAL_RETRY_DELAY = 20
+ARTIFACT_MAX_RETRY_DELAY = 60
 # Taskcluster stores ranks as signed 32-bit integers. The direct publisher uses
 # the maximum to supersede legacy writers and compares full ordering metadata.
 DIRECT_INDEX_RANK = 2_147_483_647
@@ -1085,6 +1091,21 @@ def import_artifact(
                 shutil.copyfileobj(source, output, length=1024 * 1024)
 
 
+def _retry_after(header: str | None) -> float:
+    if header is None:
+        return 0
+    try:
+        return max(0, int(header))
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(header)
+        except (ValueError, OverflowError):
+            return 0
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        return max(0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+
+
 def _download_artifact_zip(
     artifact_id: str | int,
     repository: str,
@@ -1094,18 +1115,42 @@ def _download_artifact_zip(
     digest: str | None = None,
     timeout: int = 120,
 ) -> None:
-    request = _github_request(
-        f"https://api.github.com/repos/{repository}/actions/artifacts/{artifact_id}/zip",
-        token or _token(),
+    url = (
+        f"https://api.github.com/repos/{repository}/actions/artifacts/{artifact_id}/zip"
     )
-    digest_hash = hashlib.sha256()
-    with (
-        urllib.request.urlopen(request, timeout=timeout) as response,
-        destination.open("wb") as output,
-    ):
-        while chunk := response.read(1024 * 1024):
-            digest_hash.update(chunk)
-            output.write(chunk)
+    token = token or _token()
+    deadline = time.monotonic() + ARTIFACT_RETRY_WINDOW
+    delay = ARTIFACT_INITIAL_RETRY_DELAY
+    while True:
+        # Ask GitHub for a fresh signed redirect URL on every attempt.
+        request = _github_request(url, token)
+        digest_hash = hashlib.sha256()
+        try:
+            with (
+                urllib.request.urlopen(request, timeout=timeout) as response,
+                destination.open("wb") as output,
+            ):
+                while chunk := response.read(1024 * 1024):
+                    digest_hash.update(chunk)
+                    output.write(chunk)
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code not in {429, 500, 502, 503, 504}:
+                raise
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            wait = max(random.uniform(delay * 0.75, delay), _retry_after(retry_after))
+            if wait >= deadline - time.monotonic():
+                raise
+            exc.close()
+            print(
+                f"GitHub artifact {artifact_id} download returned HTTP {exc.code}. "
+                f"Retrying in {wait:.1f}s.",
+                flush=True,
+            )
+            time.sleep(wait)
+            if time.monotonic() >= deadline:
+                raise
+            delay = min(delay * 2, ARTIFACT_MAX_RETRY_DELAY)
     if digest:
         actual = "sha256:" + digest_hash.hexdigest()
         if actual != digest:
