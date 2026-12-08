@@ -11,9 +11,11 @@ import os
 import re
 import stat
 import subprocess
+import urllib.error
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
+from http.client import HTTPMessage
 from pathlib import Path
 from typing import Any
 
@@ -1016,12 +1018,92 @@ def test_import_download_uses_exact_artifact_id_and_private_token_file(
     assert timeout == 300
 
 
+@pytest.mark.parametrize("retry_after", ["50", "Tue, 08 Dec 2026 20:00:50 GMT"])
+def test_import_retries_throttled_download_with_fresh_requests(
+    tmp_path, monkeypatch, retry_after
+) -> None:
+    """Back off after throttling and honor a longer server-provided delay."""
+    token_file = tmp_path / "github-token"
+    token_file.write_text("test-token\n")
+    token_file.chmod(0o600)
+    monkeypatch.setenv("ORION_GITHUB_TOKEN_FILE", str(token_file))
+    archive = _zip_bytes([("site-scout.tar.zst", b"image")])
+    requests = []
+    waits: list[float] = []
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 8, 20, tzinfo=tz)
+
+    monkeypatch.setattr(gha_publish, "datetime", FixedDatetime)
+
+    def open_url(request, timeout):
+        requests.append(request)
+        if len(requests) <= 4:
+            headers = HTTPMessage()
+            if len(requests) == 2:
+                headers["Retry-After"] = retry_after
+            raise urllib.error.HTTPError(
+                "https://objects.example.invalid/artifact", 503, "Busy", headers, None
+            )
+        return io.BytesIO(archive)
+
+    monkeypatch.setattr(urllib.request, "urlopen", open_url)
+    monkeypatch.setattr(gha_publish.random, "uniform", lambda low, high: high)
+    monkeypatch.setattr(gha_publish.time, "monotonic", lambda: sum(waits))
+    monkeypatch.setattr(gha_publish.time, "sleep", waits.append)
+    destination = tmp_path / "site-scout.tar.zst"
+
+    gha_publish.import_artifact(
+        "801", "MozillaSecurity/orion", "site-scout.tar.zst", destination
+    )
+
+    assert destination.read_bytes() == b"image"
+    assert waits == [20, 50, 60, 60]
+    assert len({id(request) for request in requests}) == 5
+    assert {request.full_url for request in requests} == {
+        "https://api.github.com/repos/MozillaSecurity/orion/actions/artifacts/801/zip"
+    }
+
+
+@pytest.mark.parametrize(
+    ("status", "retry_after", "expected_waits"),
+    [(404, None, []), (503, "361", []), (503, None, [20, 40, 60, 60, 60, 60])],
+)
+def test_artifact_download_limits_retries(
+    tmp_path, monkeypatch, status, retry_after, expected_waits
+) -> None:
+    """Preserve permanent errors and transient errors beyond the retry window."""
+    waits: list[float] = []
+    requests = []
+
+    def open_url(request, timeout):
+        requests.append(request)
+        headers = HTTPMessage()
+        if retry_after is not None:
+            headers["Retry-After"] = retry_after
+        raise urllib.error.HTTPError(request.full_url, status, "Failed", headers, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", open_url)
+    monkeypatch.setattr(gha_publish.random, "uniform", lambda low, high: high)
+    monkeypatch.setattr(gha_publish.time, "monotonic", lambda: sum(waits))
+    monkeypatch.setattr(gha_publish.time, "sleep", waits.append)
+
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        gha_publish._download_artifact_zip(
+            "801", "MozillaSecurity/orion", tmp_path / "artifact.zip", token="token"
+        )
+
+    assert exc.value.code == status
+    assert waits == expected_waits
+    assert len(requests) == len(expected_waits) + 1
+
+
 def test_artifact_bearer_header_is_not_forwarded_to_signed_redirect(
     tmp_path, monkeypatch
 ) -> None:
     """Keep the GitHub bearer token out of redirected signed-URL requests."""
-    from http.client import HTTPMessage
-
     token_file = tmp_path / "github-token"
     token_file.write_text("ghp_redirect-test\n")
     token_file.chmod(0o600)
