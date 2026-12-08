@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-FROM ubuntu:22.04
+FROM ubuntu:26.04
 
 LABEL maintainer Christian Holler <choller@mozilla.com>
 
@@ -11,7 +11,7 @@ ENV HOSTNAME        taskcluster-worker
 ARG DEBIAN_FRONTEND=noninteractive
 ENV TASKCLUSTER_FUZZING_POOL unknown
 
-RUN useradd -d /home/ubuntu -s /bin/bash -m ubuntu
+RUN id -u ubuntu >/dev/null 2>&1 || useradd -d /home/ubuntu -s /bin/bash -m ubuntu
 
 COPY \
     recipes/linux/cleanup.sh \
@@ -41,7 +41,7 @@ COPY services/fuzzilli/coverage.sh \
      services/fuzzilli/fuzzilli.sh \
      services/fuzzilli/launch.sh \
      /home/ubuntu/
-COPY services/fuzzilli/fluentbit.conf /etc/td-agent-bit/td-agent-bit.conf
+COPY services/fuzzilli/fluentbit.conf /etc/fluent-bit/fluent-bit.conf
 COPY services/fuzzilli/sysctl.conf /etc/sysctl.d/60-fuzzilli.conf
 
 ENV LANG   en_US.UTF-8

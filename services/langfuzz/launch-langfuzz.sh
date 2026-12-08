@@ -27,14 +27,14 @@ get-tc-secret deploy-langfuzz-config /root/.ssh/id_rsa.langfuzz-config
 # Config and run the logging service
 mkdir -p /etc/google/auth /var/lib/td-agent-bit/pos
 get-tc-secret google-logging-creds /etc/google/auth/application_default_credentials.json raw
-/opt/td-agent-bit/bin/td-agent-bit -c /etc/td-agent-bit/td-agent-bit.conf
+/opt/fluent-bit/bin/fluent-bit -c /etc/fluent-bit/fluent-bit.conf
 
 function onexit() {
   echo "Saving ~/work to /logs/work.tar.zst" >&2
   tar -C /home/ubuntu -c work | zstd -f -o /logs/work.tar.zst
   echo "Waiting for logs to flush..." >&2
   sleep 15
-  killall -INT td-agent-bit || true
+  killall -INT fluent-bit || true
   sleep 15
 }
 trap onexit EXIT

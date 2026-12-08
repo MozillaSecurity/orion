@@ -13,7 +13,7 @@ source "${0%/*}/common.sh"
 
 #### Install rr
 
-REVISION=aaed29dc0324444e36503a26dcec96731d1942b0
+REVISION=7c5a08e538e7999bf996f60a8c206e122f4b8050
 
 if is-arm64; then
   echo "[INFO] rr is currently not supported on any ARM architecture."
@@ -50,26 +50,12 @@ case "${1-install}" in
     git reset --hard "$REVISION"
     PATCH="git.$(git log -1 --date=iso | grep -o '[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}' | tr -d '-').$(git rev-parse --short HEAD)"
     sed -i "s/set(rr_VERSION_PATCH [0-9]\\+)/set(rr_VERSION_PATCH $PATCH)/" CMakeLists.txt
-    git apply <<-"EOF"
-	diff --git a/CMakeLists.txt b/CMakeLists.txt
-	index d0d02346..29ac3b57 100644
-	--- a/CMakeLists.txt
-	+++ b/CMakeLists.txt
-	@@ -1984,6 +1984,7 @@ set(CPACK_PACKAGE_DESCRIPTION_FILE "${CMAKE_SOURCE_DIR}/README.md")
-	 set(CPACK_PACKAGE_VENDOR "rr-debugger")
-
-	 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "rr-debugger")
-	+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-	 set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
-	 if(${CMAKE_SYSTEM_PROCESSOR} STREQUAL "x86_64")
-	   set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")
-	EOF
     popd >/dev/null
     mkdir obj
     pushd obj >/dev/null
     CC=clang CXX=clang++ cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -Dstrip=TRUE -DBUILD_TESTS=False ../rr
     cmake --build .
-    cpack -G DEB
+    cpack -G DEB -D CPACK_DEBIAN_PACKAGE_SHLIBDEPS=ON
     dpkg -i dist/rr-*.deb
     popd >/dev/null
     popd >/dev/null

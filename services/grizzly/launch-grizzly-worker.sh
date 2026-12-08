@@ -76,7 +76,7 @@ update-status "Setup: starting pulseaudio"
 pulseaudio --daemonize --exit-idle-time=-1
 
 update-status "Setup: installing bearspray"
-retry python3 -m pip install --user --no-build-isolation -e /src/bearspray
+retry python3 -m pip install --break-system-packages --user --no-build-isolation -e /src/bearspray
 
 update-status "Setup: launching bearspray"
 

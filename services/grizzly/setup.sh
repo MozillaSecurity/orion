@@ -45,13 +45,14 @@ source ./dbgsyms.sh
 # TODO: we should expand recommends and just have one list
 packages=(
   lbzip2
-  libasound2
+  libasound2t64
   libc6-dbg
   libdbus-glib-1-2
   libglu1-mesa
   libnss3-tools
   libosmesa6
   libpulse0
+  mesa-vulkan-drivers
   p7zip-full
   pulseaudio
   pulseaudio-utils
@@ -89,6 +90,7 @@ packages_with_recommends=(
   python3-pip
   python3-setuptools
   python3-venv
+  python3-virtualenv
   software-properties-common
   unzip
   valgrind
@@ -96,24 +98,22 @@ packages_with_recommends=(
 )
 
 dbgsym_packages=(
-  # 2026-05-14: disabled because temporarily missing from dbgsym repo
-  # libcairo2
-  # libegl-mesa0
-  # libgl1-mesa-dri
-  # libglapi-mesa
-  # libglib2.0-0
-  # libglx-mesa0
-  # libgtk-3-0
-  # libosmesa6
-  # libspeechd2
-  # libwayland-egl1
-  # mesa-vulkan-drivers
-
+  libcairo2
+  libegl-mesa0
   libegl1
   libgl1
+  libgl1-mesa-dri
+  libglib2.0-0t64
   libglu1-mesa
   libglvnd0
+  libglx-mesa0
   libglx0
+  libgtk-3-0t64
+  libosmesa6
+  libspeechd2
+  libwayland-egl1
+  mesa-libgallium
+  mesa-vulkan-drivers
 )
 
 sys-embed "${packages_with_recommends[@]}"
@@ -123,10 +123,9 @@ apt-get remove -y gvfs # see https://bugzilla.mozilla.org/show_bug.cgi?id=168293
 # We want full symbols for things GTK/Mesa related where we find crashes.
 sys-embed-dbgsym "${dbgsym_packages[@]}"
 
-retry pip3 install \
+retry pip3 install --break-system-packages \
   /src/rwait \
   psutil \
-  virtualenv \
   git+https://github.com/cgoldberg/xvfbwrapper.git
 
 #### Base System Configuration

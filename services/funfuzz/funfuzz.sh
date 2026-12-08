@@ -35,8 +35,8 @@ git-clone git@fuzzing-shells-private:MozillaSecurity/fuzzing-shells-private.git
       retry git fetch --depth 1 --no-tags origin master HEAD
       git reset --hard FETCH_HEAD
       rsync -rv --progress "$HOME/fuzzing-shells-private/funfuzz/" .
-      retry pip3 install -r requirements.txt
-      retry pip3 install -e .
+      retry pip3 install --break-system-packages -r requirements.txt
+      retry pip3 install --break-system-packages -e .
     )
   )
 )

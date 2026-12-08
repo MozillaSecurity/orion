@@ -30,17 +30,41 @@ if [[ ! -f /etc/apt/sources.list.d/ddebs.list ]]; then
   sys-update
 fi
 
-# For each package, install the corresponding dbgsym package (same version).
+# Install every available dbgsym matching its runtime package's version.
 function sys-embed-dbgsym() {
-  dbgsym_installs=()
+  local arch pkg runtime version symbol versions installed=0 missing=0
+  arch="$(dpkg --print-architecture)"
   for pkg in "$@"; do
-    if ver="$(dpkg-query -W "$pkg" 2>/dev/null | head -n1 | cut -f2)"; then
-      dbgsym_installs+=("$pkg-dbgsym=$ver")
+    if ! runtime="$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$pkg:$arch" 2>/dev/null)" || [[ $runtime != installed\ * ]]; then
+      echo "ERROR: Runtime package $pkg is not installed. Check the debug-symbol package list." >&2
+      missing=1
+      continue
+    fi
+
+    version="${runtime#installed }"
+    symbol="$pkg-dbgsym:$arch"
+    if ! versions="$(apt-cache show "$symbol" 2>/dev/null | awk '$1 == "Version:" { print $2 }')" || [[ -z $versions ]]; then
+      echo "ERROR: Debug-symbol package $symbol is missing from APT. Check the debug-symbol package list." >&2
+      missing=1
+      continue
+    fi
+
+    if ! grep -Fxq -- "$version" <<<"$versions"; then
+      echo "WARNING: No matching debug symbols available for $pkg=$version." >&2
+      continue
+    fi
+
+    if sys-embed "$symbol=$version"; then
+      ((installed += 1))
     else
-      echo "WARNING: $pkg not installed, but we checked for dbgsyms?" 1>&2
+      echo "WARNING: Failed to install $symbol=$version." >&2
     fi
   done
-  if [[ ${#dbgsym_installs[@]} -ne 0 ]]; then
-    sys-embed "${dbgsym_installs[@]}"
+
+  if ((installed == 0)); then
+    echo "ERROR: No requested debug-symbol packages could be installed." >&2
+    return 1
   fi
+  echo "Installed matching debug symbols for $installed of $# requested packages." >&2
+  return "$missing"
 }

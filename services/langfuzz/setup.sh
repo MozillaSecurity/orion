@@ -77,7 +77,6 @@ packages=(
   python3-wheel
   screen
   software-properties-common
-  td-agent-bit
   unzip
   valgrind
   vim
@@ -103,7 +102,7 @@ python_packages=(
   jsbeautifier
 )
 
-retry pip3 install "${python_packages[@]}"
+retry pip3 install --break-system-packages "${python_packages[@]}"
 
 # use gcov-9
 ./gcov-9.sh

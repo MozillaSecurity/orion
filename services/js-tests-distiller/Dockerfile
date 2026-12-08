@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-FROM ubuntu:22.04
+FROM ubuntu:26.04
 
 LABEL maintainer Christian Holler <choller@mozilla.com>
 
@@ -10,7 +10,7 @@ ENV LOGNAME         ubuntu
 ENV HOSTNAME        taskcluster-worker
 ARG DEBIAN_FRONTEND=noninteractive
 
-RUN useradd -d /home/ubuntu -s /bin/bash -m ubuntu
+RUN id -u ubuntu >/dev/null 2>&1 || useradd -d /home/ubuntu -s /bin/bash -m ubuntu
 
 COPY recipes/linux /src/recipes
 COPY services/js-tests-distiller/setup.sh /src/recipes/setup-js-tests-distiller.sh
