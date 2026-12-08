@@ -26,7 +26,7 @@ pkgs=(
   gcc
   git
   jshon
-  libasound2
+  libasound2t64
   libblocksruntime0
   libfontconfig1
   libfreetype6
@@ -41,7 +41,7 @@ pkgs=(
   libxdamage1
   libxext6
   libxfixes3
-  libxml2
+  libxml2-16
   libxrandr2
   make
   netcat-openbsd

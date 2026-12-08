@@ -66,7 +66,7 @@ def docker_repo(root: Path) -> tuple[Path, str]:
             ),
             "services/consumer/Dockerfile": "FROM alpine:3.20\n",
             "recipes/demo.sh": "#!/bin/sh\n# /force-deps=base\necho demo\n",
-            "services/test-recipes/Dockerfile": "FROM ubuntu:24.04\n",
+            "services/test-recipes/Dockerfile": "FROM ubuntu:26.04\n",
             "services/test-recipes/launch.sh": "#!/bin/sh\nexit 0\n",
             "recipes/linux/common.sh": "#!/bin/sh\n",
         },
@@ -278,7 +278,7 @@ def test_recipe_test_uses_stem_override_and_recipe_build_arg(tmp_path, monkeypat
     """Build recipe tests with the stem override and configured build argument."""
     repo, revision = docker_repo(tmp_path / "repo")
     override = repo / "services/test-recipes/Dockerfile-demo"
-    override.write_text("FROM ubuntu:24.04\nARG recipe\n")
+    override.write_text("FROM ubuntu:26.04\nARG recipe\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-m", "add recipe override")
     revision = git(repo, "rev-parse", "HEAD")

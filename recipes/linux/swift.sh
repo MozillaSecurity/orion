@@ -19,10 +19,10 @@ case "${1-install}" in
       ca-certificates \
       git \
       libc6-dev \
-      libcurl4 \
+      libcurl4t64 \
       libgcc-11-dev \
       libsqlite3-0 \
-      libxml2 \
+      libxml2-16 \
       zlib1g
 
     # Swiftly checks the full Ubuntu toolchain package list, including LLDB.
@@ -36,7 +36,7 @@ case "${1-install}" in
       libxml2-dev \
       libz3-dev \
       pkg-config \
-      python3-lldb-13 \
+      python3-lldb \
       tzdata \
       unzip \
       zip \
@@ -55,7 +55,7 @@ swiftly install -y --use 6.4.2
 EOF
     ;;
   test-setup)
-    useradd -m -s /bin/bash ubuntu
+    id -u ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash ubuntu
     ;;
   test)
     runuser -u ubuntu -- bash -exo pipefail <<'EOF'

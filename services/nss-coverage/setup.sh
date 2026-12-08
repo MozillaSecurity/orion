@@ -38,7 +38,7 @@ packages=(
   libsqlite3-dev
   libssl-dev
   libstdc++-9-dev
-  libxml2
+  libxml2-16
   locales
   make
   mercurial

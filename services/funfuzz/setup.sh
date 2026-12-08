@@ -62,7 +62,7 @@ sys-embed "${packages[@]}"
 # want recommends for these packages
 retry apt-get install -y -qq "${package_recommends[@]}"
 
-retry pip3 install python-dateutil
+retry pip3 install --break-system-packages python-dateutil
 
 #### Base System Configuration
 

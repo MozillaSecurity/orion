@@ -16,8 +16,8 @@ if [[ "$(id -u)" == "0" ]]; then
 
   if [[ -z $NO_SECRETS ]]; then
     get-tc-secret google-logging-creds /etc/google/auth/application_default_credentials.json raw
-    mkdir -p /etc/td-agent-bit
-    cat >/etc/td-agent-bit/td-agent-bit.conf <<EOF
+    mkdir -p /etc/fluent-bit
+    cat >/etc/fluent-bit/fluent-bit.conf <<EOF
 [SERVICE]
     Daemon       On
     Log_File     /var/log/td-agent-bit.log
@@ -64,7 +64,7 @@ if [[ "$(id -u)" == "0" ]]; then
     Template {time} {message}
 EOF
     mkdir -p /var/lib/td-agent-bit/pos
-    /opt/td-agent-bit/bin/td-agent-bit -c /etc/td-agent-bit/td-agent-bit.conf
+    /opt/fluent-bit/bin/fluent-bit -c /etc/fluent-bit/fluent-bit.conf
 
     mkdir -p /tests
 
@@ -73,7 +73,7 @@ EOF
     function onexit() {
       echo "Waiting for logs to flush..." >&2
       sleep 15
-      killall -INT td-agent-bit || true
+      killall -INT fluent-bit || true
       sleep 15
       find /home/worker '(' -name 'slow-unit-*' -o -name 'oom-*' -o -name 'timeout-*' ')' -execdir cp '{}' /tests ';'
     }

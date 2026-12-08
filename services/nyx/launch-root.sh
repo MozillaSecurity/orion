@@ -19,8 +19,8 @@ fi
 if [[ -z $NO_SECRETS ]]; then
   get-tc-secret google-logging-creds /etc/google/auth/application_default_credentials.json raw
 fi
-mkdir -p /etc/td-agent-bit /logs
-cat >/etc/td-agent-bit/td-agent-bit.conf <<EOF
+mkdir -p /etc/fluent-bit /logs
+cat >/etc/fluent-bit/fluent-bit.conf <<EOF
 [SERVICE]
     Daemon       On
     Log_File     /var/log/td-agent-bit.log
@@ -60,7 +60,7 @@ cat >/etc/td-agent-bit/td-agent-bit.conf <<EOF
 EOF
 if [[ -z $NO_SECRETS ]]; then
   mkdir -p /var/lib/td-agent-bit/pos
-  /opt/td-agent-bit/bin/td-agent-bit -c /etc/td-agent-bit/td-agent-bit.conf
+  /opt/fluent-bit/bin/fluent-bit -c /etc/fluent-bit/fluent-bit.conf
 fi
 
 # install clang
@@ -90,7 +90,7 @@ usermod -a -G "$kvm_grp" worker
 onexit() {
   echo "Waiting for logs to flush..." >&2
   sleep 15
-  killall -INT td-agent-bit || true
+  killall -INT fluent-bit || true
   sleep 15
 }
 trap onexit EXIT

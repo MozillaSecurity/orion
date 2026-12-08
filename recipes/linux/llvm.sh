@@ -35,7 +35,7 @@ case "${1-install}" in
       gpg-agent \
       lsb-release
 
-    if [[ ! -f /etc/apt/sources.list.d/llvm.list ]]; then
+    if [[ ! -f /etc/apt/sources.list.d/llvm.list ]] && ! apt-cache show "llvm-$VERSION" >/dev/null 2>&1; then
       keypath="$(install-apt-key https://apt.llvm.org/llvm-snapshot.gpg.key)"
       cat >/etc/apt/sources.list.d/llvm.list <<-EOF
 	deb [signed-by=${keypath}] https://apt.llvm.org/$(lsb_release -cs)/ llvm-toolchain-$(lsb_release -cs)-$VERSION main

@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-FROM ubuntu:22.04 AS afl
+FROM ubuntu:26.04 AS afl
 
 COPY \
     recipes/linux/common.sh \
@@ -17,7 +17,7 @@ ARG TASKGRAPH_PROJECT
 ARG TASKGRAPH_REVISION
 RUN /srv/repos/setup/build_afl.sh
 
-FROM ubuntu:22.04
+FROM ubuntu:26.04
 
 LABEL maintainer "Jesse Schwartzentruber <truber@mozilla.com>"
 

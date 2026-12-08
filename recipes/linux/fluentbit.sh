@@ -31,10 +31,10 @@ case "${1-install}" in
       sys-update
     fi
 
-    sys-embed td-agent-bit
+    sys-embed fluent-bit
     ;;
   test)
-    /opt/td-agent-bit/bin/td-agent-bit --help
-    /opt/td-agent-bit/bin/td-agent-bit --version
+    /opt/fluent-bit/bin/fluent-bit --help
+    /opt/fluent-bit/bin/fluent-bit --version
     ;;
 esac

@@ -27,7 +27,7 @@ case "${1-install}" in
     PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin retry pipx install awscli
     python3 -m venv /opt/venvs/pernosco
 
-    python_path="$(/opt/venvs/pernosco/bin/python3 -c 'import distutils.sysconfig;print(distutils.sysconfig.get_python_lib())')"
+    python_path="$(/opt/venvs/pernosco/bin/python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
     TMPD="$(mktemp -d -p. pernosco.build.XXXXXXXXXX)"
     pushd "$TMPD" >/dev/null
     git-clone "https://github.com/pernosco/pernosco-submit"

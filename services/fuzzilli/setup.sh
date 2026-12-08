@@ -51,7 +51,6 @@ packages=(
   rsync
   screen
   software-properties-common
-  td-agent-bit
   unzip
   zip
   zstd
