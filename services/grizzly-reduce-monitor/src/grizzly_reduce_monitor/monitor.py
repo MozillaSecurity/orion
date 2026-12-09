@@ -131,6 +131,9 @@ def _fuzzmanager_get_crashes(tool_list: list[str]) -> Iterator[ReducibleCrash]:
                 "doNotReduce": False,
             }
         ):
+            if bucket.best_quality is None:
+                LOG.warning("Bucket %d (%s) has null best_quality", bucket.id, tool)
+                continue
             if bucket.best_quality in {
                 Quality.ORIGINAL.value,
                 Quality.REQUEST_SPECIFIC.value,

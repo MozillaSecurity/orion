@@ -131,17 +131,18 @@ class CrashEntry:
 class Bucket:
     id: int
     shortDescription: str
-    best_quality: int
+    best_quality: int | None
 
     @classmethod
     def _from_result(cls, result: dict[str, Any]) -> "Bucket":
         assert isinstance(result["id"], int)
         assert isinstance(result["shortDescription"], str)
-        assert isinstance(result["best_quality"], int)
+        best_quality = result["best_quality"]
+        assert best_quality is None or isinstance(best_quality, int)
         return cls(
             id=result["id"],
             shortDescription=result["shortDescription"],
-            best_quality=result["best_quality"],
+            best_quality=best_quality,
         )
 
 

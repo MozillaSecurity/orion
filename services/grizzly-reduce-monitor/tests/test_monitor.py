@@ -1,8 +1,10 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-"""Tests for reduction strategy configuration and worker environments."""
+"""Tests for crash polling and reduction tasks."""
 
+from logging import WARNING
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -53,6 +55,42 @@ def make_crash(os_name: str) -> monitor.ReducibleCrash:
         quality=5,
         has_gpu=False,
     )
+
+
+def test_poll_accepts_bucket_without_quality(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("FM_CONFIG_PATH", str(tmp_path / "fuzzmanagerconf"))
+    manager = monitor.CrashManager()
+    monkeypatch.setattr(monitor, "CrashManager", lambda: manager)
+    monkeypatch.setattr(
+        manager,
+        "_list_objs",
+        Mock(
+            return_value=[
+                {"id": 1, "shortDescription": "No quality", "best_quality": None},
+                {
+                    "id": 2,
+                    "shortDescription": "Unreduced",
+                    "best_quality": monitor.Quality.UNREDUCED.value,
+                },
+            ]
+        ),
+    )
+    list_crashes = Mock(return_value=[])
+    monkeypatch.setattr(manager, "list_crashes", list_crashes)
+
+    assert list(monitor._fuzzmanager_get_crashes(["test"])) == []
+    assert (
+        "grizzly_reduce_monitor.monitor",
+        WARNING,
+        "Bucket 1 (test) has null best_quality",
+    ) in caplog.record_tuples
+    bucketed_query, unbucketed_query = (
+        call.args[0] for call in list_crashes.call_args_list
+    )
+    assert bucketed_query["bucket_id__in"] == [2]
+    assert unbucketed_query["bucket__isnull"] is True
 
 
 @pytest.mark.parametrize("os_name", ["linux", "android", "windows", "macosx"])
