@@ -380,6 +380,16 @@ function update-ec2-status() {
   fi
 }
 
+# Send a status report from a file. Best-effort: FuzzManager does not retry
+# report() itself, so retry on failure and never fail the caller.
+function final-status-report() {
+  for _ in {1..5}; do
+    task-status-reporter --report-from-file "$1" && return 0
+    sleep 15
+  done
+  echo "[WARN] failed to send final status report" >&2
+}
+
 # Show sorted list of largest files and folders.
 function size() {
   du -cha "$@" 2>/dev/null | sort -rh | head -n 100
