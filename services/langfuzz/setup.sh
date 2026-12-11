@@ -104,10 +104,8 @@ python_packages=(
 
 retry pip3 install --break-system-packages "${python_packages[@]}"
 
-# use gcov-9
-./gcov-9.sh
-mv /usr/local/bin/gcov-9 /usr/local/bin/gcov
-rm /usr/bin/gcov
+# Use gcov from the same GCC toolchain as the local builds.
+rm /usr/local/bin/gcov
 
 #### Base System Configuration
 
