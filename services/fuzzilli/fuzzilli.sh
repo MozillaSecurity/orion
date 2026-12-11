@@ -115,7 +115,7 @@ if [[ -n $TASK_ID ]] || [[ -n $RUN_ID ]]; then
   onexit() {
     # ensure final stats are complete
     if [[ -e ./stats ]]; then
-      task-status-reporter --report-from-file ./stats
+      final-status-report ./stats
     fi
   }
   trap onexit EXIT
