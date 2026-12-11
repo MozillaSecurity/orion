@@ -16,12 +16,15 @@ case "${1-install}" in
     # Keep the compiler, linker, and SwiftPM dependencies through cleanup.
     sys-embed \
       binutils \
+      binutils-gold \
       ca-certificates \
       git \
       libc6-dev \
       libcurl4t64 \
-      libgcc-11-dev \
+      libgcc-15-dev \
+      libncurses6 \
       libsqlite3-0 \
+      libstdc++-15-dev \
       libxml2-16 \
       zlib1g
 
@@ -31,8 +34,8 @@ case "${1-install}" in
       gnupg2 \
       libcurl4-openssl-dev \
       libedit2 \
+      libncurses-dev \
       libpython3-dev \
-      libstdc++-11-dev \
       libxml2-dev \
       libz3-dev \
       pkg-config \

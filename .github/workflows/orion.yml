@@ -1008,7 +1008,6 @@ jobs:
     - recipe_test_fuzzfetch_sh
     - recipe_test_fuzzing_tc_sh
     - recipe_test_fuzzmanager_sh
-    - recipe_test_gcov_9_sh
     - recipe_test_grcov_sh
     - recipe_test_js32_deps_sh
     - recipe_test_llvm_cov_sh
@@ -1025,17 +1024,16 @@ jobs:
       'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
       || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
       && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_gcov_9_sh.result == 'success'
-      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_gcov_9_sh'))
-      && (needs.recipe_test_grcov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_grcov_sh')) && (needs.recipe_test_js32_deps_sh.result == 'success'
-      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_js32_deps_sh'))
-      && (needs.recipe_test_llvm_cov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_llvm_cov_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result
-      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
-      && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
-      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_grcov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_grcov_sh'))
+      && (needs.recipe_test_js32_deps_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh')) && (needs.recipe_test_llvm_cov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_cov_sh'))
+      && (needs.recipe_test_llvm_symbolizer_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_symbolizer_sh')) && (needs.recipe_test_sentry_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_sentry_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh'))
     uses: ./.github/workflows/build-service.yml
     with:
       operation: build
@@ -1054,7 +1052,6 @@ jobs:
     - recipe_test_fuzzfetch_sh
     - recipe_test_fuzzing_tc_sh
     - recipe_test_fuzzmanager_sh
-    - recipe_test_gcov_9_sh
     - recipe_test_grcov_sh
     - recipe_test_js32_deps_sh
     - recipe_test_llvm_cov_sh
@@ -1071,17 +1068,16 @@ jobs:
       'recipe_test_fuzzfetch_sh')) && (needs.recipe_test_fuzzing_tc_sh.result == 'success'
       || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_fuzzing_tc_sh'))
       && (needs.recipe_test_fuzzmanager_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_gcov_9_sh.result == 'success'
-      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_gcov_9_sh'))
-      && (needs.recipe_test_grcov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_grcov_sh')) && (needs.recipe_test_js32_deps_sh.result == 'success'
-      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_js32_deps_sh'))
-      && (needs.recipe_test_llvm_cov_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_llvm_cov_sh')) && (needs.recipe_test_llvm_symbolizer_sh.result
-      == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_symbolizer_sh'))
-      && (needs.recipe_test_sentry_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
-      'recipe_test_sentry_sh')) && (needs.recipe_test_taskcluster_sh.result == 'success'
-      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_taskcluster_sh'))
+      'recipe_test_fuzzmanager_sh')) && (needs.recipe_test_grcov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_grcov_sh'))
+      && (needs.recipe_test_js32_deps_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_js32_deps_sh')) && (needs.recipe_test_llvm_cov_sh.result == 'success'
+      || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_llvm_cov_sh'))
+      && (needs.recipe_test_llvm_symbolizer_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_llvm_symbolizer_sh')) && (needs.recipe_test_sentry_sh.result ==
+      'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs), 'recipe_test_sentry_sh'))
+      && (needs.recipe_test_taskcluster_sh.result == 'success' || !contains(fromJSON(needs.plan.outputs.selected_jobs),
+      'recipe_test_taskcluster_sh'))
     uses: ./.github/workflows/build-service.yml
     with:
       operation: build
