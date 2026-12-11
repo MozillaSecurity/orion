@@ -222,8 +222,17 @@ export ASAN_OPTIONS="detect_stack_use_after_return=0\
 # setup reporter
 echo "No report yet" >status.txt
 task-status-reporter --report-from-file status.txt --keep-reporting 60 &
-# shellcheck disable=SC2064
-trap "kill $!; task-status-reporter --report-from-file status.txt" EXIT
+reporter_pid=$!
+onexit() {
+  kill "$reporter_pid" || true
+  # final report is best-effort: FuzzManager does not retry report() itself
+  for _ in 1 2 3 4 5; do
+    task-status-reporter --report-from-file status.txt && return
+    sleep 15
+  done
+  echo "[WARN] failed to send final status report" >&2
+}
+trap onexit EXIT
 
 # enable page interactions
 if [[ -n $EXPLORE ]]; then
