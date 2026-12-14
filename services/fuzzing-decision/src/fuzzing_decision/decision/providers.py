@@ -501,9 +501,8 @@ class GCP(Provider):
         for config in result:
             machine = config["machineType"].rsplit("/", 1)[-1]
             family = machine.split("-", 1)[0]
-            if family in {"c4", "c4a", "c4d"} or (
-                family == "c3" and machine.endswith("-metal")
-            ):
+            # These families do not support pd-standard, the default boot disk.
+            if family in {"c3", "c3d", "c4", "c4a", "c4d"}:
                 disk = config["disks"][0]
                 disk["interface"] = "NVME"
                 disk["initializeParams"]["diskType"] = (
