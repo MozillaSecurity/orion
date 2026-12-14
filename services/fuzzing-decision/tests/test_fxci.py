@@ -140,11 +140,13 @@ def test_fxci_gcp_pool(monkeypatch, mock_machines, worker_type):
         "c4a-standard-4",
         "c4d-standard-4",
         "c3-highcpu-192-metal",
+        "c3-standard-8",
+        "c3d-highcpu-8",
         "n2-standard-4",
     ],
 )
 def test_fxci_gcp_boot_disk_matches_machine_requirements(machine):
-    """C4 and C3 bare-metal boot disks use NVMe Hyperdisk; N2 retains defaults."""
+    """C3, C3D and C4 boot disks use NVMe Hyperdisk; N2 retains defaults."""
     provider = GCP(FXCI_DIR)
     provider.regions = {"us-east1": ["us-east1-b", "us-east1-c"]}
     configs = provider.build_launch_configs(
