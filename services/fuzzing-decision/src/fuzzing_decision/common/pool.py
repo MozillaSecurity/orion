@@ -65,6 +65,58 @@ class MachineTypes:
         )
         return frozenset(machine_data.get("zone_blacklist", []))
 
+    def for_pool(
+        self,
+        machine_types: list[str] | dict[str, list[str]],
+        cloud: str,
+        cpu: str,
+    ) -> Iterable[tuple[str, frozenset[str]]] | RegionalMachineList:
+        if isinstance(machine_types, dict):
+            return RegionalMachineList(machine_types, cloud, cpu, self)
+        return (
+            (machine, self.zone_blacklist(cloud, cpu, machine))
+            for machine in machine_types
+        )
+
+
+@dataclass
+class RegionalMachineList:
+    """Machine types selected for each provider region."""
+
+    machine_types: dict[str, list[str]]
+    cloud: str
+    cpu: str
+    machine_type_db: MachineTypes
+
+    def for_region(self, region: str) -> list[tuple[str, frozenset[str]]]:
+        selected = self.machine_types.get(region)
+        if selected is None and self.cloud == "azure":
+            compact_region = region.replace("-", "")
+            selected = next(
+                (
+                    machine_list
+                    for key, machine_list in self.machine_types.items()
+                    if key != "default" and key.replace("-", "") == compact_region
+                ),
+                None,
+            )
+        if selected is None:
+            selected = self.machine_types.get("default", [])
+        return [
+            (
+                machine,
+                self.machine_type_db.zone_blacklist(self.cloud, self.cpu, machine),
+            )
+            for machine in selected
+        ]
+
+    def iter_region_machines(
+        self, regions: Iterable[str]
+    ) -> Iterator[tuple[str, str, frozenset[str]]]:
+        for region in regions:
+            for machine, blacklist in self.for_region(region):
+                yield region, machine, blacklist
+
 
 @dataclass
 class FuzzingPoolConfig:
@@ -92,7 +144,7 @@ class FuzzingPoolConfig:
     # The name of the taskcluster imageset
     imageset: str
     # An array of machine types to use for a given task
-    machine_types: list
+    machine_types: list[str] | dict[str, list[str]]
     # Maximum time to run each instance
     max_run_time: int
     # Maximum number of tasks before restart
@@ -315,7 +367,7 @@ class FuzzingPoolConfig:
 
     def get_machine_list(
         self, machine_types: MachineTypes
-    ) -> Iterable[tuple[str, frozenset[str]]]:
+    ) -> Iterable[tuple[str, frozenset[str]]] | RegionalMachineList:
         """
         Args:
             machine_types: database of all machine types
@@ -323,9 +375,7 @@ class FuzzingPoolConfig:
         Returns:
             instance type name and task capacity
         """
-        for machine in self.machine_types:
-            zone_blacklist = machine_types.zone_blacklist(self.cloud, self.cpu, machine)
-            yield (machine, zone_blacklist)
+        return machine_types.for_pool(self.machine_types, self.cloud, self.cpu)
 
     def cycle_crons(self) -> Iterable[str]:
         """Generate cron patterns that correspond to cycle_time (starting from now)

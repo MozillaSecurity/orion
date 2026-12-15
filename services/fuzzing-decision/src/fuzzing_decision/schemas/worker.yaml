@@ -38,11 +38,19 @@ properties:
     type: boolean
     default: false
   machine_types:
-    description: An array of machine types to use for a given task
-    type: array
-    minItems: 1
-    items:
-      type: string
+    description: Machine types to use, either globally or by region
+    oneOf:
+      - type: array
+        minItems: 1
+        items:
+          type: string
+      - type: object
+        propertyNames:
+          type: string
+        additionalProperties:
+          type: array
+          items:
+            type: string
   max_capacity:
     description: Maximum number of workers to launch
     type: integer

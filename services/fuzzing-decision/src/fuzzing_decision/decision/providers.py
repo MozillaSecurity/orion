@@ -10,10 +10,26 @@ from typing import Any
 
 import yaml
 
+from ..common.pool import RegionalMachineList
 from ..common.util import parse_time
 from . import PROVIDER_IDS
 
 LOG = logging.getLogger(__name__)
+
+
+def _region_machines(
+    machines: Iterable[tuple[str, frozenset[str]]] | RegionalMachineList,
+    regions: Iterable[str],
+) -> Iterable[tuple[str, str, frozenset[str]]]:
+    """Yield region, machine, blacklist while preserving legacy list ordering."""
+    regions = list(regions)
+    if isinstance(machines, RegionalMachineList):
+        return machines.iter_region_machines(regions)
+    return (
+        (region, machine, blacklist)
+        for machine, blacklist in machines
+        for region in regions
+    )
 
 
 def _gcp_instance_is_invalid(
@@ -52,7 +68,7 @@ class Provider(ABC):
     def build_launch_configs(
         self,
         imageset: str,
-        machines: Iterable[tuple[str, frozenset[str]]],
+        machines: Iterable[tuple[str, frozenset[str]]] | RegionalMachineList,
         disk_size: int,
         platform: str,
         demand: bool,
@@ -139,7 +155,7 @@ class _UnsupportedCloud(Provider):
     def build_launch_configs(
         self,
         imageset: str,
-        machines: Iterable[tuple[str, frozenset[str]]],
+        machines: Iterable[tuple[str, frozenset[str]]] | RegionalMachineList,
         disk_size: int,
         platform: str,
         demand: bool,
@@ -290,7 +306,7 @@ class Azure(Provider):
     def build_launch_configs(
         self,
         imageset: str,
-        machines: Iterable[tuple[str, frozenset[str]]],
+        machines: Iterable[tuple[str, frozenset[str]]] | RegionalMachineList,
         disk_size: int,
         platform: str,
         demand: bool,
@@ -348,56 +364,55 @@ class Azure(Provider):
             image_locations = list(self.locations)
 
         result = []
-        for machine, region_blacklist in machines:
-            for location in image_locations:
-                azure_location = location.replace("-", "")
-                if azure_location not in self.allowed_locations:
-                    continue
-                if location in region_blacklist or azure_location in region_blacklist:
-                    continue
+        for location, machine, region_blacklist in _region_machines(
+            machines, image_locations
+        ):
+            azure_location = location.replace("-", "")
+            if azure_location not in self.allowed_locations:
+                continue
+            if location in region_blacklist or azure_location in region_blacklist:
+                continue
 
-                resource_suffix = f"{location}-proj-fuzzing"
-                subnet_id = (
-                    f"/subscriptions/{subscription}/resourceGroups/rg-{resource_suffix}/"
-                    f"providers/Microsoft.Network/virtualNetworks/vn-{resource_suffix}/"
-                    f"subnets/sn-{resource_suffix}"
-                )
-                launch_config: dict[str, Any] = {
-                    "location": azure_location,
-                    "subnetId": subnet_id,
-                    "hardwareProfile": {"vmSize": machine},
-                    "storageProfile": {
-                        "osDisk": {
-                            "createOption": "FromImage",
-                            "diskSizeGB": disk_size,
-                        },
-                        "imageReference": {
-                            "id": self._image_id(image, location, subscription)
-                        },
+            resource_suffix = f"{location}-proj-fuzzing"
+            subnet_id = (
+                f"/subscriptions/{subscription}/resourceGroups/rg-{resource_suffix}/"
+                f"providers/Microsoft.Network/virtualNetworks/vn-{resource_suffix}/"
+                f"subnets/sn-{resource_suffix}"
+            )
+            launch_config: dict[str, Any] = {
+                "location": azure_location,
+                "subnetId": subnet_id,
+                "hardwareProfile": {"vmSize": machine},
+                "storageProfile": {
+                    "osDisk": {
+                        "createOption": "FromImage",
+                        "diskSizeGB": disk_size,
                     },
-                    "workerConfig": worker_config,
-                    "workerManager": {"capacityPerInstance": 1},
+                    "imageReference": {
+                        "id": self._image_id(image, location, subscription)
+                    },
+                },
+                "workerConfig": worker_config,
+                "workerManager": {"capacityPerInstance": 1},
+            }
+            if platform == "windows":
+                launch_config["osProfile"] = {
+                    "windowsConfiguration": {
+                        "timeZone": "UTC",
+                        "enableAutomaticUpdates": False,
+                    }
                 }
-                if platform == "windows":
-                    launch_config["osProfile"] = {
-                        "windowsConfiguration": {
-                            "timeZone": "UTC",
-                            "enableAutomaticUpdates": False,
-                        }
+            if azure_image.get("version") != "NA":
+                launch_config["tags"] = {"deploymentId": azure_image["deployment_id"]}
+            if not demand:
+                launch_config.update(
+                    {
+                        "priority": "spot",
+                        "billingProfile": {"maxPrice": -1},
+                        "evictionPolicy": "Delete",
                     }
-                if azure_image.get("version") != "NA":
-                    launch_config["tags"] = {
-                        "deploymentId": azure_image["deployment_id"]
-                    }
-                if not demand:
-                    launch_config.update(
-                        {
-                            "priority": "spot",
-                            "billingProfile": {"maxPrice": -1},
-                            "evictionPolicy": "Delete",
-                        }
-                    )
-                result.append(launch_config)
+                )
+            result.append(launch_config)
         return result
 
 
@@ -436,7 +451,7 @@ class GCP(Provider):
     def build_launch_configs(
         self,
         imageset: str,
-        machines: Iterable[tuple[str, frozenset[str]]],
+        machines: Iterable[tuple[str, frozenset[str]]] | RegionalMachineList,
         disk_size: int,
         platform: str,
         demand: bool,
@@ -476,9 +491,10 @@ class GCP(Provider):
                 "networkInterfaces": [{"accessConfigs": [{"type": "ONE_TO_ONE_NAT"}]}],
                 "workerConfig": copy.deepcopy(worker_config),
             }
-            for instance, zone_blacklist in machines
-            for region, zones in self.regions.items()
-            for zone in zones
+            for region, instance, zone_blacklist in _region_machines(
+                machines, self.regions
+            )
+            for zone in self.regions[region]
             if zone not in zone_blacklist
             and not _gcp_instance_is_invalid(self.invalid_instances, zone, instance)
         ]
@@ -523,7 +539,7 @@ class Static(Provider):
     def build_launch_configs(
         self,
         imageset: str,
-        machines: Iterable[tuple[str, frozenset[str]]],
+        machines: Iterable[tuple[str, frozenset[str]]] | RegionalMachineList,
         disk_size: int,
         platform: str,
         demand: bool,

@@ -94,9 +94,17 @@ properties:
   imageset:
     type: string
   machine_types:
-    type: array
-    items:
-      type: string
+    oneOf:
+      - type: array
+        items:
+          type: string
+      - type: object
+        propertyNames:
+          type: string
+        additionalProperties:
+          type: array
+          items:
+            type: string
   max_run_time:
     pattern: "^(\\d+|(\\d+[sSmMhHdDwW])+)$"
   max_tasks:
