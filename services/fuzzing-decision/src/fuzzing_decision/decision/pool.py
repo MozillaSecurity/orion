@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import math
 import os
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from itertools import chain
@@ -28,6 +28,7 @@ from ..common.pool import (
     ConfigurationError,
     FuzzingPoolConfig,
     MachineTypes,
+    RegionalMachineList,
 )
 from ..common.util import parse_size, parse_time, validate_schema_by_name
 from . import (
@@ -476,7 +477,7 @@ class WorkerPool:
     disk_size: int
     imageset: str
     include_tasks_in_taskmanager: bool
-    machine_types: list[str]
+    machine_types: list[str] | dict[str, list[str]]
     max_capacity: int
     max_tasks: int
     min_capacity: int
@@ -518,6 +519,11 @@ class WorkerPool:
             pool_config["cpu"] = CPU_ALIASES.get(pool_config["cpu"], pool_config["cpu"])
             yield cls(**pool_config)
 
+    def get_machine_list(
+        self, machine_type_db: MachineTypes
+    ) -> Iterable[tuple[str, frozenset[str]]] | RegionalMachineList:
+        return machine_type_db.for_pool(self.machine_types, self.cloud, self.cpu)
+
     def build_resources(
         self,
         providers: dict[str, Provider],
@@ -528,17 +534,10 @@ class WorkerPool:
         provider = providers[self.cloud]
 
         # Build the pool configuration for selected machines
-        def _get_machine_list():
-            for machine in self.machine_types:
-                zone_blacklist = machine_type_db.zone_blacklist(
-                    self.cloud, self.cpu, machine
-                )
-                yield (machine, zone_blacklist)
-
         config: dict[str, object] = {
             "launchConfigs": provider.build_launch_configs(
                 self.imageset,
-                _get_machine_list(),
+                self.get_machine_list(machine_type_db),
                 self.disk_size,
                 self.platform,
                 self.demand,

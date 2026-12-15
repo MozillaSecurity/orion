@@ -13,9 +13,13 @@ import pytest
 import yaml
 from tcadmin.resources import Resources
 
-from fuzzing_decision.common.pool import FuzzingPoolConfig
+from fuzzing_decision.common.pool import (
+    FuzzingPoolConfig,
+    MachineTypes,
+    RegionalMachineList,
+)
 from fuzzing_decision.common.util import parse_time
-from fuzzing_decision.decision.pool import build_resources
+from fuzzing_decision.decision.pool import WorkerPool, build_resources
 from fuzzing_decision.decision.providers import AWS, GCP, Azure, Static
 from fuzzing_decision.decision.workflow import Workflow
 
@@ -131,6 +135,126 @@ def test_fxci_gcp_pool(monkeypatch, mock_machines, worker_type):
         assert gw["workerTypeMetadata"] == {
             "machine-setup": {"script": "https://example.com/bootstrap.sh"}
         }
+
+
+@pytest.mark.usefixtures("appconfig")
+def test_regional_machine_types_work_for_both_yaml_entry_points(
+    tmp_path, mock_machines
+):
+    """Both pool YAML loaders route regional lists into GCP resource generation."""
+    machine_types = {
+        "default": ["gcp1"],
+        "us-central1": ["gcp2"],
+        "europe-west4": [],
+    }
+    fuzz_pool_data = yaml.safe_load(POOL_YAML)
+    fuzz_pool_data["machine_types"] = machine_types
+    fuzz_pool_path = tmp_path / "fuzz-pool.yml"
+    fuzz_pool_path.write_text(yaml.safe_dump(fuzz_pool_data))
+    fuzz_pool = next(FuzzingPoolConfig.from_file(fuzz_pool_path))
+
+    worker_pool_data = {
+        "cloud": "gcp",
+        "cpu": "x64",
+        "demand": True,
+        "disk_size": "120g",
+        "imageset": "fuzzing-gw-ubuntu-24-04",
+        "machine_types": machine_types,
+        "max_capacity": 2,
+        "name": "regional-pool",
+        "owner": "fuzzing@example.com",
+        "worker": "generic",
+    }
+    worker_pool_path = tmp_path / "worker-pools.yml"
+    worker_pool_path.write_text(yaml.safe_dump([worker_pool_data]))
+    [worker_pool] = WorkerPool.from_file_iter(worker_pool_path)
+
+    gcp = GCP(FXCI_DIR)
+    fuzz_resources = list(
+        build_resources([fuzz_pool], {"gcp": gcp}, mock_machines, env=None)
+    )
+    worker_resources = list(worker_pool.build_resources({"gcp": gcp}, mock_machines))
+    fuzz_configs = fuzz_resources[0].to_json()["config"]["launchConfigs"]
+    worker_configs = worker_resources[0].to_json()["config"]["launchConfigs"]
+    expected = {
+        ("us-central1", "gcp2", "us-central1-a"),
+        ("us-west1", "gcp1", "us-west1-a"),
+    }
+    for configs in (fuzz_configs, worker_configs):
+        assert {
+            (
+                config["region"],
+                config["machineType"].rsplit("/", 1)[-1],
+                config["zone"],
+            )
+            for config in configs
+        } == expected
+
+
+def test_fxci_azure_regional_machine_types_accept_compact_region_keys():
+    """Azure maps resolve compact keys and retain location and blacklist filters."""
+    provider = Azure(FXCI_DIR)
+    provider.allowed_locations.remove("eastus2")
+    machine_db = MachineTypes(
+        {
+            "azure": {
+                "x64": {
+                    "compact": {},
+                    "exact": {},
+                    "compact-shadow": {},
+                    "hyphenated": {},
+                    "blocked": {"zone_blacklist": ["central-us"]},
+                }
+            }
+        }
+    )
+    machines = RegionalMachineList(
+        {
+            "westeurope": ["compact"],
+            "east-us": ["exact"],
+            "eastus": ["compact-shadow"],
+            "central-us": ["blocked"],
+            "east-us-2": ["compact-shadow"],
+        },
+        "azure",
+        "x64",
+        machine_db,
+    )
+    configs = provider.build_launch_configs(
+        "fuzzing-win2025-gallery",
+        machines,
+        disk_size=60,
+        platform="windows",
+        demand=True,
+        nested_virtualization=False,
+        performance_monitoring_unit=False,
+        max_tasks=1,
+        worker_type="generic",
+    )
+
+    assert {
+        (config["location"], config["hardwareProfile"]["vmSize"]) for config in configs
+    } == {("westeurope", "compact"), ("eastus", "exact")}
+
+    # A compact region spelling from FXCI also matches a hyphenated map key.
+    provider.locations = ["westeurope"]
+    compact_region_configs = provider.build_launch_configs(
+        "fuzzing-win2025-gallery",
+        RegionalMachineList(
+            {"west-europe": ["hyphenated"]}, "azure", "x64", machine_db
+        ),
+        disk_size=60,
+        platform="windows",
+        demand=True,
+        nested_virtualization=False,
+        performance_monitoring_unit=False,
+        max_tasks=1,
+        worker_type="generic",
+    )
+    assert [
+        (config["location"], config["hardwareProfile"]["vmSize"])
+        for config in compact_region_configs
+    ] == [("westeurope", "hyphenated")]
 
 
 @pytest.mark.parametrize(
