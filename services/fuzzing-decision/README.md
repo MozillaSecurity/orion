@@ -32,6 +32,19 @@ This pipeline is configured using the Taskcluster secret described below.
 
 Produced hooks are triggered automatically at a specified cadence, but can also be triggered manually by administrators. Resource generation manages only exact IDs it generates; when a pool is removed from fuzzing configuration, clean it up manually.
 
+Both fuzzing pool files and standalone worker pool files accept `machine_types` as
+the existing list or as a region map. The `default` list applies in regions without
+an entry. Set a region to `[]` to disable it. Regions with no match and no default
+produce no launch configurations. Azure accepts hyphenated and compact region keys.
+If both spellings are present, the exact region spelling takes precedence.
+
+```yaml
+machine_types:
+  default: [n2-standard-4]
+  us-central1: [n2-standard-8]
+  us-west1: []
+```
+
 Each hook will create a decision task using this code, and will run the `fuzzing-decision` Python executable.
 
 ### Fuzzing workflow
