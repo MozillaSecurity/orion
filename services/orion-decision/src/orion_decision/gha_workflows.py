@@ -584,7 +584,7 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                 "with": {"ref": WORKFLOW_SHA, "persist-credentials": False},
             },
             {"uses": SETUP_PYTHON, "with": {"python-version": "3.13"}},
-            {"run": "python -m pip install -e services/orion-decision"},
+            {"run": "python -m pip install -e 'services/orion-decision[publish]'"},
             {
                 "name": "Write protected GitHub token file",
                 "env": {
@@ -605,10 +605,6 @@ def _build_jobs(services: Services) -> dict[str, dict[str, Any]]:
                     ),
                     "TASKCLUSTER_CLIENT_ID": "project/fuzzing/ci-worker-orion-gha",
                     "TASKCLUSTER_ROOT_URL": "${{ vars.TASKCLUSTER_ROOT_URL }}",
-                    "TASKCLUSTER_WST_AUDIENCE": "${{ vars.TASKCLUSTER_WST_AUDIENCE }}",
-                    "TASKCLUSTER_WST_SERVER_URL": (
-                        "${{ vars.TASKCLUSTER_WST_SERVER_URL }}"
-                    ),
                     "GITHUB_TOKEN": "${{ github.token }}",
                     "ORION_GITHUB_TOKEN_FILE": "${{ runner.temp }}/orion-github-token",
                     "ORION_PLAN_JSON": "${{ needs.plan.outputs.plan_json }}",

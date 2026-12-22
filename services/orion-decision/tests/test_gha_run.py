@@ -6,9 +6,7 @@
 import io
 import json
 import os
-import signal
 import subprocess
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -864,104 +862,6 @@ def test_docker_latest_inspect_distinguishes_missing_tag_from_other_failures(
     else:
         with pytest.raises(RuntimeError, match="Could not inspect latest manifest"):
             gha_run._latest_image_annotations("target")
-
-
-@pytest.mark.parametrize(
-    ("signal_name", "worker_exit", "expected_marker", "expected_exit"),
-    [
-        ("USR1", 71, "int", 0),
-        ("USR1", 68, "int", 0),
-        ("TERM", 71, "term", 143),
-        (None, 71, None, 71),
-    ],
-)
-def test_worker_wrapper_forwards_drain_and_cancel_signals(
-    tmp_path, signal_name, worker_exit, expected_marker, expected_exit
-):
-    """Accept drained worker exits, preserve cancellation, and reject stray 71."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    curl = bin_dir / "curl"
-    curl.write_text(
-        "#!/bin/sh\n"
-        'case " $* " in *" --head "*) echo "location: tag/v1"; exit 0;; esac\n'
-        'while [ "$#" -gt 0 ]; do\n'
-        '  if [ "$1" = "-o" ]; then output="$2"; shift 2; else shift; fi\n'
-        "done\n"
-        'case "$output" in\n'
-        "  *generic-worker) cat > \"$output\" <<'WORKER'\n"
-        "#!/bin/sh\n"
-        'if [ "$1" = "new-ed25519-keypair" ]; then\n'
-        '  while [ "$#" -gt 0 ]; do\n'
-        '    if [ "$1" = "--file" ]; then touch "$2"; break; fi\n'
-        "    shift\n"
-        "  done\n"
-        "  exit 0\n"
-        "fi\n"
-        "exec python3 fake_worker.py\n"
-        "WORKER\n"
-        "    ;;\n"
-        '  *) printf "#!/bin/sh\\nexit 0\\n" > "$output";;\n'
-        "esac\n"
-    )
-    curl.chmod(0o755)
-    (tmp_path / "fake_worker.py").write_text(
-        "import signal\n"
-        "import time\n"
-        "from pathlib import Path\n"
-        "def drained(_signum, _frame):\n"
-        "    Path('draining').touch()\n"
-        "    time.sleep(1)\n"
-        "    Path('signal').write_text('int')\n"
-        f"    raise SystemExit({worker_exit})\n"
-        "def cancelled(_signum, _frame):\n"
-        "    Path('signal').write_text('term')\n"
-        "    raise SystemExit(42)\n"
-        "signal.signal(signal.SIGINT, drained)\n"
-        "signal.signal(signal.SIGTERM, cancelled)\n"
-        "Path('ready').touch()\n"
-        f"exit_without_signal = {worker_exit if signal_name is None else 0}\n"
-        "if exit_without_signal:\n"
-        "    raise SystemExit(exit_without_signal)\n"
-        "while True:\n"
-        "    time.sleep(0.05)\n"
-    )
-    token_file = tmp_path / "github-token"
-    token_file.write_text("test-token")
-    token_file.chmod(0o600)
-    env = {
-        **os.environ,
-        "PATH": f"{bin_dir}:{os.environ['PATH']}",
-        "TASKCLUSTER_ACCESS_TOKEN": "tc-test-token",
-        "TC_WORKER_ID": "test-worker",
-        "ORION_GITHUB_TOKEN_FILE": str(token_file),
-        "RUNNER_TEMP": str(tmp_path),
-    }
-    wrapper = REPO_ROOT / ".github/scripts/start-worker.sh"
-    process = subprocess.Popen([str(wrapper)], cwd=tmp_path, env=env)
-    try:
-        deadline = time.monotonic() + 10
-        while not (tmp_path / "ready").exists() and time.monotonic() < deadline:
-            time.sleep(0.02)
-        assert (tmp_path / "ready").exists()
-        if signal_name is None:
-            assert process.wait(timeout=15) == expected_exit
-        else:
-            process.send_signal(signal.SIGUSR1)
-        if signal_name == "TERM":
-            deadline = time.monotonic() + 5
-            while not (tmp_path / "draining").exists() and time.monotonic() < deadline:
-                time.sleep(0.02)
-            assert (tmp_path / "draining").exists()
-            process.send_signal(signal.SIGTERM)
-        if signal_name is not None:
-            assert process.wait(timeout=15) == expected_exit
-        if expected_marker is not None:
-            assert (tmp_path / "signal").read_text().strip() == expected_marker
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait()
 
 
 def test_service_build_uses_load_compatible_with_docker_save_export():

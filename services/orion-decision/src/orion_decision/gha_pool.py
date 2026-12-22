@@ -6,10 +6,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
-import shlex
 import signal
 import subprocess
+import sys
 import time
 import urllib.error
 from collections.abc import Callable
@@ -40,11 +41,15 @@ from .gha_publish import (
     submit_tasks,
 )
 
+LOG = logging.getLogger(__name__)
+
 CLOSE_JOB = "Orion publication submissions complete"
 SERVICE_ROUTE = "project.fuzzing.orion.gha.services"
 GROUP_ROUTE = "project.fuzzing.orion.gha.groups"
 TERMINAL = {"completed", "failed", "exception", "canceled"}
 REQUIRE_WORKERS_RETRY_TIMEOUT = 300
+# How often a pool member restarts scriptworker after it fails.
+MAX_WORKER_RESTARTS = 3
 
 
 def identity(plan: dict[str, Any]) -> dict[str, Any]:
@@ -95,24 +100,10 @@ def metadata_task(
         "routes": routes,
         "payload": {
             "maxRunTime": 3600,
-            "command": [
-                [
-                    "bash",
-                    "-e",
-                    "-c",
-                    "mkdir -p orion-import && printf '%s\\n' "
-                    + shlex.quote(json.dumps(data, sort_keys=True))
-                    + " > orion-import/metadata.json",
-                ]
-            ],
-            "artifacts": [
-                {
-                    "name": "public/orion-publication.json",
-                    "type": "file",
-                    "path": "orion-import/metadata.json",
-                    "expires": expires,
-                }
-            ],
+            "artifact": {
+                "name": "public/orion-publication.json",
+                "content": data,
+            },
         },
         "scopes": [],
         "metadata": {
@@ -509,7 +500,7 @@ def monitor_pool(
     failed_producers: set[str] = set()
     while time.monotonic() < deadline:
         if worker is not None and worker.poll() is not None:
-            raise RuntimeError(f"Generic-worker exited early ({worker.returncode})")
+            raise RuntimeError(f"Scriptworker exited early ({worker.returncode})")
         if not closed:
             jobs = _github_retry(
                 lambda: _attempt_jobs(
@@ -626,12 +617,109 @@ def monitor_pool(
     raise TimeoutError("Timed out draining Taskcluster publication graph")
 
 
+def write_scriptworker_config(root: Path) -> Path:
+    """Write a private scriptworker config for this pool member, and return it.
+
+    The worker's Taskcluster credentials go in the config file rather than the
+    environment, since scriptworker passes its environment on to tasks.
+    """
+    work_dir = root / "work"
+    artifact_dir = root / "artifacts"
+    config = {
+        "taskcluster_root_url": os.environ["TASKCLUSTER_ROOT_URL"],
+        "credentials": {
+            "clientId": os.environ["TASKCLUSTER_CLIENT_ID"],
+            "accessToken": os.environ["TASKCLUSTER_ACCESS_TOKEN"],
+        },
+        "provisioner_id": PROVISIONER_ID,
+        "worker_group": PROVISIONER_ID,
+        "worker_type": WORKER,
+        "worker_id": os.environ["TC_WORKER_ID"],
+        "work_dir": str(work_dir),
+        "log_dir": str(root / "logs"),
+        "artifact_dir": str(artifact_dir),
+        "task_log_dir": str(artifact_dir / "public" / "logs"),
+        "task_script": [
+            sys.executable,
+            "-m",
+            "orion_decision.gha_task",
+            str(work_dir),
+            str(artifact_dir),
+        ],
+        "task_max_timeout": 3600,
+        # Docker image tarballs can be several GB.
+        "artifact_upload_timeout": 3600,
+        # Nothing verifies these tasks' chain of trust, so don't sign it. The key
+        # path must still be set, but isn't read.
+        "sign_chain_of_trust": False,
+        "ed25519_private_key_path": "unused",  # pragma: allowlist secret
+    }
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / "config.json"
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(descriptor, 0o600)  # in case the file already existed
+    with os.fdopen(descriptor, "w") as file:
+        json.dump(config, file)
+    return path
+
+
+class RestartingWorker:
+    """Scriptworker, restarted if it fails before being asked to drain.
+
+    Scriptworker exits on some queue errors that generic-worker survived, e.g. a
+    failure to create an artifact or resolve a task after retries. That task's
+    claim then expires and the queue retries it, so carry on serving the pool.
+    """
+
+    def __init__(self, args: list[str], env: dict[str, str]) -> None:
+        self._args = args
+        self._env = env
+        self._draining = False
+        self.restarts = 0
+        self.process = subprocess.Popen(args, env=env)
+
+    @property
+    def returncode(self) -> int | None:
+        return self.process.returncode
+
+    def poll(self) -> int | None:
+        result = self.process.poll()
+        if result and not self._draining and self.restarts < MAX_WORKER_RESTARTS:
+            self.restarts += 1
+            LOG.warning("Scriptworker exited with status %s; restarting", result)
+            self.process = subprocess.Popen(self._args, env=self._env)
+            return None
+        return result
+
+    def stop_restarting(self) -> None:
+        self._draining = True
+
+    def send_signal(self, sig: int) -> None:
+        self._draining = True
+        self.process.send_signal(sig)
+
+    def wait(self, timeout: float | None = None) -> int:
+        return self.process.wait(timeout=timeout)
+
+    def terminate(self) -> None:
+        self._draining = True
+        self.process.terminate()
+
+
 def run_worker_pool(plan: dict[str, Any], timeout: float) -> None:
-    """Run one pool member with a private token file and drain it on all exits."""
-    worker = subprocess.Popen([".github/scripts/start-worker.sh"])
+    """Run one pool member, and drain it on all exits."""
+    config = write_scriptworker_config(Path(os.environ["RUNNER_TEMP"]) / "scriptworker")
+    # Only what tasks need: no Taskcluster or raw GitHub credentials.
+    passed = ("HOME", "PATH", "TMPDIR", "ORION_GITHUB_TOKEN_FILE")
+    env = {name: os.environ[name] for name in passed if name in os.environ}
+    worker = RestartingWorker(
+        [sys.executable, "-m", "orion_decision.gha_scriptworker", str(config)], env
+    )
     try:
         monitor_pool(plan, timeout=timeout, worker=worker)
     finally:
+        # A crash now (e.g. from a workflow cancel's SIGINT) is final.
+        worker.stop_restarting()
         if worker.poll() is None:
             worker.send_signal(signal.SIGUSR1)
         try:
@@ -639,6 +727,6 @@ def run_worker_pool(plan: dict[str, Any], timeout: float) -> None:
         except subprocess.TimeoutExpired:
             worker.terminate()
             worker.wait(timeout=30)
-            raise RuntimeError("Generic-worker exceeded its drain deadline") from None
+            raise RuntimeError("Scriptworker exceeded its drain deadline") from None
         if result:
-            raise RuntimeError(f"Generic-worker exited with status {result}")
+            raise RuntimeError(f"Scriptworker exited with status {result}")

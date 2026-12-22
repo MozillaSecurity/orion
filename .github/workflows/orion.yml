@@ -3336,7 +3336,7 @@ jobs:
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
       with:
         python-version: '3.13'
-    - run: python -m pip install -e services/orion-decision
+    - run: python -m pip install -e 'services/orion-decision[publish]'
     - name: Write protected GitHub token file
       env:
         GITHUB_TOKEN: ${{ github.token }}
@@ -3352,8 +3352,6 @@ jobs:
           }}
         TASKCLUSTER_CLIENT_ID: project/fuzzing/ci-worker-orion-gha
         TASKCLUSTER_ROOT_URL: ${{ vars.TASKCLUSTER_ROOT_URL }}
-        TASKCLUSTER_WST_AUDIENCE: ${{ vars.TASKCLUSTER_WST_AUDIENCE }}
-        TASKCLUSTER_WST_SERVER_URL: ${{ vars.TASKCLUSTER_WST_SERVER_URL }}
         GITHUB_TOKEN: ${{ github.token }}
         ORION_GITHUB_TOKEN_FILE: ${{ runner.temp }}/orion-github-token
         ORION_PLAN_JSON: ${{ needs.plan.outputs.plan_json }}

@@ -546,16 +546,34 @@ def test_group_pagination_excludes_failed_previous_attempt():
 
 
 def test_monitor_failure_drains_worker_claiming_another_runs_task(
-    pool_plan, monkeypatch
+    pool_plan, monkeypatch, tmp_path
 ):
     """Ordinary monitor errors stop new claims without terminating active work."""
     signals = []
-    worker = SimpleNamespace(
-        poll=lambda: None,
-        send_signal=signals.append,
-        wait=lambda **_kwargs: 0,
-    )
-    monkeypatch.setattr(gha_pool.subprocess, "Popen", lambda *_args: worker)
+    launched = []
+
+    class FakeWorker:
+        def __init__(self, args, env):
+            launched.append((args, env))
+
+        def poll(self):
+            return None
+
+        def stop_restarting(self):
+            signals.append("stop_restarting")
+
+        def send_signal(self, sig):
+            signals.append(sig)
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(gha_pool, "RestartingWorker", FakeWorker)
+    monkeypatch.setattr(gha_pool, "write_scriptworker_config", lambda root: root)
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setenv("TASKCLUSTER_ACCESS_TOKEN", "secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghs_secret")
+    monkeypatch.setenv("ORION_GITHUB_TOKEN_FILE", "/runner/token")
 
     def failed_monitor(*_args, **_kwargs):
         raise RuntimeError("own import failed")
@@ -565,7 +583,76 @@ def test_monitor_failure_drains_worker_claiming_another_runs_task(
     with pytest.raises(RuntimeError, match="own import failed"):
         gha_pool.run_worker_pool(pool_plan, 10)
 
-    assert signals == [signal.SIGUSR1]
+    assert signals == ["stop_restarting", signal.SIGUSR1]
+    ((args, env),) = launched
+    assert args[1:] == [
+        "-m",
+        "orion_decision.gha_scriptworker",
+        str(tmp_path / "scriptworker"),
+    ]
+    assert env["ORION_GITHUB_TOKEN_FILE"] == "/runner/token"
+    assert "TASKCLUSTER_ACCESS_TOKEN" not in env
+    assert "GITHUB_TOKEN" not in env
+
+
+def test_worker_is_restarted_if_it_fails_before_draining(monkeypatch):
+    """Restart scriptworker after a crash, a few times, but not once draining."""
+    exits = iter([1, 1, 1, 1, None, 0])
+    started = []
+
+    class Process:
+        returncode = None
+
+        def __init__(self, args, env):
+            started.append(args)
+
+        def poll(self):
+            self.returncode = next(exits)
+            return self.returncode
+
+        def send_signal(self, sig):
+            pass
+
+    monkeypatch.setattr(gha_pool.subprocess, "Popen", Process)
+    worker = gha_pool.RestartingWorker(["scriptworker"], {})
+
+    assert [worker.poll() for _ in range(3)] == [None, None, None]
+    assert worker.restarts == gha_pool.MAX_WORKER_RESTARTS
+    assert worker.poll() == 1
+    assert len(started) == 1 + gha_pool.MAX_WORKER_RESTARTS
+
+    worker = gha_pool.RestartingWorker(["scriptworker"], {})
+    worker.send_signal(signal.SIGUSR1)
+    assert worker.poll() is None
+    assert worker.poll() == 0
+
+    exits = iter([1])
+    worker = gha_pool.RestartingWorker(["scriptworker"], {})
+    worker.stop_restarting()
+    assert worker.poll() == 1
+
+
+def test_scriptworker_config_is_private_and_valid(monkeypatch, tmp_path):
+    """Write credentials to a 0600 config that scriptworker accepts."""
+    scriptworker_config = pytest.importorskip("scriptworker.config")
+    monkeypatch.setenv("TASKCLUSTER_ROOT_URL", "https://tc.example.com")
+    monkeypatch.setenv("TASKCLUSTER_CLIENT_ID", "project/fuzzing/ci-worker-orion-gha")
+    monkeypatch.setenv("TASKCLUSTER_ACCESS_TOKEN", "secret")
+    monkeypatch.setenv("TC_WORKER_ID", "gh-orion-publish-1-1-1")
+
+    path = gha_pool.write_scriptworker_config(tmp_path / "sw")
+
+    assert path.stat().st_mode & 0o777 == 0o600
+    config, credentials = scriptworker_config.create_config(str(path))
+    assert credentials == {
+        "clientId": "project/fuzzing/ci-worker-orion-gha",
+        "accessToken": "secret",
+    }
+    assert config["provisioner_id"] == "proj-fuzzing"
+    assert config["worker_type"] == "orion-gha-publish"
+    assert config["worker_id"] == "gh-orion-publish-1-1-1"
+    assert config["sign_chain_of_trust"] is False
+    assert config["task_script"][1:3] == ("-m", "orion_decision.gha_task")
 
 
 @pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch"])
