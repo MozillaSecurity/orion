@@ -11,7 +11,6 @@ import json
 import os
 import random
 import re
-import shlex
 import shutil
 import stat
 import time
@@ -209,37 +208,12 @@ def _artifact_indexes(manifest: dict[str, Any], item: dict[str, Any]) -> list[st
     ]
 
 
-def _download_script(item: dict[str, Any]) -> str:
-    """Use the pinned checkout's helper from this task's exact repository SHA."""
-    return "\n".join(
-        [
-            "set -eu",
-            'work="$(mktemp -d .orion-import.XXXXXX)"',
-            "trap 'rm -rf \"$work\"' EXIT",
-            'git -C "$work" init -q',
-            'git -C "$work" remote add origin "$ORION_REPOSITORY_URL"',
-            'git -C "$work" fetch -q --depth=1 origin "$ORION_REVISION"',
-            'git -C "$work" checkout -q FETCH_HEAD',
-            'export PYTHONPATH="$work/services/orion-decision/src"',
-            "python -m orion_decision.gha_publish import-artifact "
-            f"--artifact-id {shlex.quote(str(item['artifact_id']))} "
-            f"--repository {shlex.quote(str(item['repository']))} "
-            f"--filename {shlex.quote(str(item['source_filename']))} "
-            f"--digest {shlex.quote(str(item.get('digest') or ''))} "
-            f"--destination {shlex.quote(str(item['worker_path']))}",
-        ]
-    )
-
-
 def build_import_tasks(
     manifest: dict[str, Any],
     task_group: str,
     now: datetime,
-    *,
-    token_file: str = "$ORION_GITHUB_TOKEN_FILE",
-    repo_url: str = SOURCE_URL,
 ) -> dict[str, dict[str, Any]]:
-    """Build ordinary generic-worker artifact-holder tasks and a baseline marker."""
+    """Build artifact-holder tasks and a baseline marker for the GHA scriptworker."""
     validate_manifest(
         manifest,
         repository=manifest["repository"],
@@ -258,7 +232,6 @@ def build_import_tasks(
     )
     for item in manifest["artifacts"]:
         item = {**item, "repository": manifest["repository"]}
-        item.setdefault("worker_path", "orion-import/artifact")
         item.setdefault(
             "source_filename",
             f"{item['service']}-{item['arch']}.tar.zst"
@@ -309,20 +282,15 @@ def build_import_tasks(
             "routes": routes,
             "payload": {
                 "maxRunTime": 3600,
-                "command": [["bash", "-e", "-c", _download_script(item)]],
-                "env": {
-                    "ORION_REPOSITORY_URL": repo_url,
-                    "ORION_REVISION": manifest["revision"],
-                    "ORION_ARTIFACT_ID": str(item["artifact_id"]),
+                "artifact": {
+                    "name": f"public/{output_name}",
+                    "githubArtifact": {
+                        "id": str(item["artifact_id"]),
+                        "repository": item["repository"],
+                        "filename": item["source_filename"],
+                        "digest": item.get("digest") or "",
+                    },
                 },
-                "artifacts": [
-                    {
-                        "name": f"public/{output_name}",
-                        "type": "file",
-                        "path": item["worker_path"],
-                        "expires": expires,
-                    }
-                ],
             },
             "scopes": [],
             "metadata": {
@@ -345,7 +313,6 @@ def build_import_tasks(
         marker_id = artifact_task_id(
             str(manifest["run_id"]), manifest["run_attempt"], "publication-marker"
         )
-        marker_path = "orion-import/publication.json"
         marker = {
             "revision": manifest["revision"],
             "repository": manifest["repository"],
@@ -362,10 +329,6 @@ def build_import_tasks(
             marker["landing_order"] = manifest["landing_order"]
             marker["indexPaths"] = [MARKER_ROUTE]
             routes = []
-        marker_script = (
-            "mkdir -p orion-import && cat > orion-import/publication.json "
-            "<<'ORION_MARKER'\n" + json.dumps(marker, sort_keys=True) + "\nORION_MARKER"
-        )
         tasks[marker_id] = {
             "taskGroupId": task_group,
             "dependencies": task_ids,
@@ -378,15 +341,10 @@ def build_import_tasks(
             "routes": routes,
             "payload": {
                 "maxRunTime": 3600,
-                "command": [["bash", "-e", "-c", marker_script]],
-                "artifacts": [
-                    {
-                        "name": "public/orion-publication.json",
-                        "type": "file",
-                        "path": marker_path,
-                        "expires": expires,
-                    }
-                ],
+                "artifact": {
+                    "name": "public/orion-publication.json",
+                    "content": marker,
+                },
             },
             "scopes": [],
             "metadata": {
@@ -1065,7 +1023,7 @@ def import_artifact(
     destination: Path,
     digest: str | None = None,
 ) -> None:
-    """Fetch one exact run artifact member into the generic-worker upload path."""
+    """Fetch one exact run artifact member to `destination`."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="orion-gha-import-") as tmp:
         zip_path = Path(tmp) / "artifact.zip"
@@ -1202,12 +1160,6 @@ def main() -> None:
     direct = sub.add_parser("schedule")
     direct.add_argument("--manifest-file", type=Path, required=True)
     direct.add_argument("--task-group", required=True)
-    artifact = sub.add_parser("import-artifact")
-    artifact.add_argument("--artifact-id", required=True)
-    artifact.add_argument("--repository", required=True)
-    artifact.add_argument("--filename", required=True)
-    artifact.add_argument("--digest", default="")
-    artifact.add_argument("--destination", type=Path, required=True)
     manifest_parser = sub.add_parser("manifest")
     manifest_parser.add_argument("--plan-file", type=Path, required=True)
     manifest_parser.add_argument("--output", type=Path, required=True)
@@ -1273,15 +1225,6 @@ def main() -> None:
                     output.write(f"task_id={marker}\n")
         else:
             run_worker_pool(plan, args.timeout)
-        return
-    if args.command == "import-artifact":
-        import_artifact(
-            args.artifact_id,
-            args.repository,
-            args.filename,
-            args.destination,
-            digest=args.digest or None,
-        )
         return
     if args.command == "manifest":
         _write_manifest(

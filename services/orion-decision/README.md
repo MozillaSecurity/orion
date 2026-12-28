@@ -102,14 +102,19 @@ same root, while import IDs identify the individual attempt. No Taskcluster GitH
 integration or `.taskcluster.yml` decision is needed. The two GHA-hosted workers
 serve this FXCI queue until submissions close and all submitted tasks settle.
 
-Optional `fxci` environment variables `TASKCLUSTER_WST_AUDIENCE` and
-`TASKCLUSTER_WST_SERVER_URL` configure an FXCI websocktunnel for live logs. Leave
-both unset to disable the tunnel; normal task log artifacts are still uploaded.
+Each worker job runs [scriptworker](https://github.com/mozilla-releng/scriptworker)
+(the `publish` extra of this package). Every publication task produces exactly one
+artifact, described by `payload.artifact`: inline JSON (`content`), or a file from
+one of this repository's Actions artifacts (`githubArtifact`). Scriptworker claims
+each task and runs `orion_decision.gha_task`, which writes that artifact; scriptworker
+then uploads it and the task log, and resolves the task. Chain of Trust signing is
+off, since nothing verifies these tasks.
 
 The workflow's `GITHUB_TOKEN` has Actions artifact read access and contents read
-access. The worker writes that token to a mode-0600 file for import tasks and strips
-the raw credential from generic-worker's environment and logs. Import task metadata
-binds the repository, revision, workflow run, current attempt, and exact source artifact.
+access. The worker job writes that token to a mode-0600 file for import tasks, and
+keeps the raw credential, and its Taskcluster credentials, out of the tasks'
+environment. Import task metadata binds the repository, revision, workflow run,
+current attempt, and exact source artifact.
 
 Disable the old external Taskcluster Orion expiry cron hook when enabling this
 workflow; otherwise both schedulers may rebuild expiring environments. The legacy

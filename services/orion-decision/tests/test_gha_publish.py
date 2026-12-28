@@ -855,11 +855,18 @@ def test_import_task_definitions_preserve_artifact_routes_and_marker_dependencie
     )
     assert "index.project.fuzzing.orion.fuzzilli.main" in amd64["routes"]
     assert "index.project.fuzzing.orion.fuzzilli.arm64.main" not in amd64["routes"]
-    assert isinstance(amd64["payload"]["artifacts"], list)
-    assert amd64["payload"]["artifacts"][0]["name"] == "public/fuzzilli.tar.zst"
-    assert amd64["payload"]["command"][0][:3] == ["bash", "-e", "-c"]
-    assert amd64["payload"]["artifacts"][0]["type"] == "file"
-    assert amd64["payload"]["artifacts"][0]["path"] == "orion-import/artifact"
+    assert amd64["payload"] == {
+        "maxRunTime": 3600,
+        "artifact": {
+            "name": "public/fuzzilli.tar.zst",
+            "githubArtifact": {
+                "id": str(manifest["artifacts"][0]["artifact_id"]),
+                "repository": manifest["repository"],
+                "filename": "fuzzilli-amd64.tar.zst",
+                "digest": "sha256:" + "1" * 64,
+            },
+        },
+    }
 
     arm64_id = gha_publish.artifact_task_id("123456789", "2", "fuzzilli-arm64")
     arm64 = definitions[arm64_id]
@@ -873,6 +880,9 @@ def test_import_task_definitions_preserve_artifact_routes_and_marker_dependencie
     assert marker["scopes"] == []
     assert marker["extra"]["index"]["rank"] == 41802
     assert marker["expires"].startswith("2027-04-13")
+    content = marker["payload"]["artifact"]["content"]
+    assert marker["payload"]["artifact"]["name"] == "public/orion-publication.json"
+    assert content["artifact_task_ids"] == [amd64_id, arm64_id]
 
 
 def test_import_and_marker_leave_revision_and_main_paths_for_direct_promotion(manifest):
@@ -1142,45 +1152,6 @@ def test_artifact_bearer_header_is_not_forwarded_to_signed_redirect(
     )
     assert redirected is not None
     assert redirected.get_header("Authorization") is None
-
-
-def test_import_command_quotes_untrusted_artifact_arguments(tmp_path) -> None:
-    """Quote artifact arguments so untrusted names cannot alter the import command."""
-    marker = tmp_path / "shell-injection-ran"
-    payload = f"$(touch {marker})"
-    script = gha_publish._download_script(
-        {
-            "artifact_id": payload,
-            "repository": "MozillaSecurity/orion",
-            "source_filename": payload,
-            "worker_path": str(tmp_path / "destination.tar.zst"),
-        }
-    )
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    captured = tmp_path / "arguments"
-    (bin_dir / "git").write_text("#!/bin/sh\nexit 0\n")
-    (bin_dir / "python").write_text(
-        '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$CAPTURE_ARGUMENTS"\n'
-    )
-    (bin_dir / "git").chmod(0o755)
-    (bin_dir / "python").chmod(0o755)
-    env = {
-        "PATH": f"{bin_dir}:/usr/bin:/bin",
-        "HOME": str(tmp_path),
-        "RUNNER_TEMP": str(tmp_path),
-        "TASK_ID": "safe-task-id",
-        "ORION_REPOSITORY_URL": "https://github.com/MozillaSecurity/orion.git",
-        "ORION_REVISION": "a" * 40,
-        "CAPTURE_ARGUMENTS": str(captured),
-    }
-
-    subprocess.run(["/bin/bash", "-e", "-c", script], check=True, env=env)
-
-    assert not marker.exists()
-    args = captured.read_text().splitlines()
-    assert args[args.index("--artifact-id") + 1] == payload
-    assert args[args.index("--filename") + 1] == payload
 
 
 def test_token_reader_rejects_group_or_world_readable_file(
